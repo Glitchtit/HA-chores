@@ -1,3 +1,7 @@
+## 0.8.17
+
+- When a shopping trip in Stock credits someone, Chores now completes the shopping chore that is overdue (or due today) instead of making a new one for today. The overdue one used to stay red and the shopping chore was not scheduled again until someone cleared it by hand
+
 ## 0.8.16
 
 - Completing a chore no longer stores a copy of every celebration popup ever shown for undo, and the undo copy is dropped once the hour to undo has passed. The copies grew by up to a few MB per completion and slowed the chore list down over time; old ones are cleared when the app starts. The database file itself only shrinks after a VACUUM

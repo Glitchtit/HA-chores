@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 @router.post("/complete")
 async def complete_via_hook(body: HookCompleteBody):
-    """Complete (or create + complete) today's instance of `chore_id` for `person`.
+    """Complete the earliest open instance of `chore_id` due today or earlier (overdue first), else create today's, for `person`.
 
     Mirrors POST /api/assignments/{id}/complete but takes a chore-id (not
     instance-id) and supports `suppress_followup` to inhibit the
@@ -39,8 +39,8 @@ async def complete_via_hook(body: HookCompleteBody):
     today_str = date.today().isoformat()
     instance = conn.execute(
         """SELECT id FROM chore_instances
-           WHERE chore_id = ? AND due_date = ? AND status IN ('pending', 'claimed')
-           ORDER BY id LIMIT 1""",
+           WHERE chore_id = ? AND due_date <= ? AND status IN ('pending', 'claimed', 'overdue')
+           ORDER BY due_date, id LIMIT 1""",
         (body.chore_id, today_str),
     ).fetchone()
     if not instance:
