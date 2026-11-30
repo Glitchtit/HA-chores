@@ -287,6 +287,74 @@ class TestShoppingHook:
         ).fetchone()[0]
         assert count == 1
 
+    def test_hook_completes_overdue_instance(self, client, tmp_db):
+        shop_id, _ = self._seed_basic(tmp_db)
+        from datetime import date, timedelta
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        # Recur daily so the scheduler can resume the chore once the overdue one is cleared
+        tmp_db.execute("UPDATE chores SET recurrence = 'daily' WHERE id = ?", (shop_id,))
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'overdue')",
+            (shop_id, yesterday),
+        )
+        overdue_id = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        tmp_db.commit()
+        resp = client.post("/api/shopping-hook/complete", json={
+            "chore_id": shop_id,
+            "person": "person.shopper",
+            "suppress_followup": False,
+        })
+        assert resp.status_code == 200
+        row = tmp_db.execute(
+            "SELECT * FROM chore_instances WHERE id = ?", (overdue_id,)
+        ).fetchone()
+        assert row["status"] == "completed"
+        assert row["completed_by"] == "person.shopper"
+        # Should NOT have created a new instance for today
+        count = tmp_db.execute(
+            "SELECT COUNT(*) FROM chore_instances WHERE chore_id = ? AND due_date = ?",
+            (shop_id, date.today().isoformat()),
+        ).fetchone()[0]
+        assert count == 0
+        # With the overdue instance cleared, the scheduler resumes the chore
+        import scheduler
+        scheduler.generate_instances(days_ahead=3)
+        resumed = tmp_db.execute(
+            "SELECT COUNT(*) FROM chore_instances "
+            "WHERE chore_id = ? AND status = 'pending' AND due_date > ?",
+            (shop_id, date.today().isoformat()),
+        ).fetchone()[0]
+        assert resumed >= 1
+
+    def test_hook_ignores_future_instance(self, client, tmp_db):
+        shop_id, _ = self._seed_basic(tmp_db)
+        from datetime import date, timedelta
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'pending')",
+            (shop_id, tomorrow),
+        )
+        future_id = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        tmp_db.commit()
+        resp = client.post("/api/shopping-hook/complete", json={
+            "chore_id": shop_id,
+            "person": "person.shopper",
+            "suppress_followup": False,
+        })
+        assert resp.status_code == 200
+        # The tomorrow instance must be left untouched
+        row = tmp_db.execute(
+            "SELECT * FROM chore_instances WHERE id = ?", (future_id,)
+        ).fetchone()
+        assert row["status"] == "pending"
+        # Exactly one instance for today, completed
+        today_rows = tmp_db.execute(
+            "SELECT * FROM chore_instances WHERE chore_id = ? AND due_date = ?",
+            (shop_id, date.today().isoformat()),
+        ).fetchall()
+        assert len(today_rows) == 1
+        assert today_rows[0]["status"] == "completed"
+
     def test_hook_suppress_followup_blocks_spawn(self, client, tmp_db):
         shop_id, scan_id = self._seed_basic(tmp_db)
         resp = client.post("/api/shopping-hook/complete", json={
