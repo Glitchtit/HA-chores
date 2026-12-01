@@ -1,3 +1,7 @@
+## 0.8.18
+
+- If Chores cannot reach Home Assistant when it refreshes the family list (at start-up and every six hours), everyone now stays as they are. Before, one Home Assistant restart at the wrong moment deleted every family member together with their XP, level, tokens, streaks, badges, shop items and pets
+
 ## 0.8.17
 
 - When a shopping trip in Stock credits someone, Chores now completes the shopping chore that is overdue (or due today) instead of making a new one for today. The overdue one used to stay red and the shopping chore was not scheduled again until someone cleared it by hand

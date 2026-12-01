@@ -25,7 +25,8 @@ async def sync_persons_from_ha() -> list[dict]:
                    ha_user_id = excluded.ha_user_id""",
             (p["entity_id"], p["name"], p.get("avatar_url", ""), p.get("user_id", "")),
         )
-    # Remove persons that no longer exist in HA
+    # Remove persons that no longer exist in HA.
+    # An empty list from HA is not a reason to delete the household.
     if ha_persons:
         ha_ids = [p["entity_id"] for p in ha_persons]
         placeholders = ",".join("?" * len(ha_ids))
@@ -33,9 +34,6 @@ async def sync_persons_from_ha() -> list[dict]:
             f"DELETE FROM persons WHERE entity_id NOT IN ({placeholders})",
             ha_ids,
         )
-    else:
-        # HA returned an empty list — clear all persons
-        conn.execute("DELETE FROM persons")
     conn.commit()
     _seed_pet_states(conn)
     return ha_persons
@@ -148,7 +146,11 @@ async def list_persons():
 @router.post("/sync", response_model=list[Person])
 async def sync_persons():
     """Force re-sync persons from Home Assistant."""
-    await sync_persons_from_ha()
+    try:
+        await sync_persons_from_ha()
+    except Exception as e:
+        from fastapi import HTTPException
+        raise HTTPException(502, f"Could not reach Home Assistant: {e}")
     return await list_persons()
 
 
