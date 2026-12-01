@@ -58,7 +58,7 @@ async def get_persons() -> list[dict]:
             return persons
     except Exception as e:
         logger.error("Failed to fetch persons from HA: %s", e)
-        return []
+        raise
 
 
 async def send_notification(
