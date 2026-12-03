@@ -121,59 +121,69 @@ def generate_instances(days_ahead: int = 7) -> int:
     created = 0
 
     for chore in chores:
-        rotation_order = None
-        if chore["rotation_order"]:
-            try:
-                rotation_order = json.loads(chore["rotation_order"])
-            except (json.JSONDecodeError, TypeError):
-                rotation_order = None
+        try:
+            rotation_order = None
+            if chore["rotation_order"]:
+                try:
+                    rotation_order = json.loads(chore["rotation_order"])
+                except (json.JSONDecodeError, TypeError):
+                    rotation_order = None
 
-        # If any overdue instance exists for this chore, don't schedule new pending
-        # ones — the user must resolve the overdue instance first.
-        has_overdue = bool(conn.execute(
-            "SELECT id FROM chore_instances WHERE chore_id = ? AND status = 'overdue' LIMIT 1",
-            (chore["id"],),
-        ).fetchone())
+            # If any overdue instance exists for this chore, don't schedule new pending
+            # ones — the user must resolve the overdue instance first.
+            has_overdue = bool(conn.execute(
+                "SELECT id FROM chore_instances WHERE chore_id = ? AND status = 'overdue' LIMIT 1",
+                (chore["id"],),
+            ).fetchone())
 
-        for day_offset in range(days_ahead):
-            target = today + timedelta(days=day_offset)
-            target_str = target.isoformat()
+            for day_offset in range(days_ahead):
+                target = today + timedelta(days=day_offset)
+                target_str = target.isoformat()
 
-            if not should_schedule_on(chore["recurrence"], target):
-                continue
+                if not should_schedule_on(chore["recurrence"], target):
+                    continue
 
-            # Check if instance already exists for this date
-            existing = conn.execute(
-                "SELECT id FROM chore_instances WHERE chore_id = ? AND due_date = ?",
-                (chore["id"], target_str),
-            ).fetchone()
-            if existing:
-                continue
+                # Check if instance already exists for this date
+                existing = conn.execute(
+                    "SELECT id FROM chore_instances WHERE chore_id = ? AND due_date = ?",
+                    (chore["id"], target_str),
+                ).fetchone()
+                if existing:
+                    continue
 
-            # Don't create a new pending instance while an overdue one is outstanding
-            if has_overdue:
-                continue
+                # Don't create a new pending instance while an overdue one is outstanding
+                if has_overdue:
+                    continue
 
-            # Purge stale pending instances from past dates (safety net for when
-            # mark_overdue hasn't run yet). Overdue instances are left intact.
-            conn.execute(
-                """DELETE FROM chore_instances
-                   WHERE chore_id = ? AND due_date < ? AND status = 'pending'""",
-                (chore["id"], today.isoformat()),
+                # Purge stale pending instances from past dates (safety net for when
+                # mark_overdue hasn't run yet). Overdue instances are left intact.
+                conn.execute(
+                    """DELETE FROM chore_instances
+                       WHERE chore_id = ? AND due_date < ? AND status = 'pending'""",
+                    (chore["id"], today.isoformat()),
+                )
+
+                # Determine assignee
+                assigned_to = None
+                if chore["assignment_mode"] == "rotation" and rotation_order:
+                    assigned_to = get_next_assignee(chore["id"], rotation_order, target_str)
+                # manual and claim modes leave assigned_to as None
+
+                conn.execute(
+                    """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status)
+                       VALUES (?, ?, ?, 'pending')""",
+                    (chore["id"], target_str, assigned_to),
+                )
+                created += 1
+        except ValueError as exc:
+            # A stored rule the parser can't understand (legacy rows such as
+            # "monthly:first" saved before validation existed) must not stop
+            # the remaining chores from being scheduled.
+            logger.warning(
+                "Skipping chore '%s' (id=%s): invalid recurrence %r: %s",
+                chore["name"], chore["id"], chore["recurrence"], exc,
             )
-
-            # Determine assignee
-            assigned_to = None
-            if chore["assignment_mode"] == "rotation" and rotation_order:
-                assigned_to = get_next_assignee(chore["id"], rotation_order, target_str)
-            # manual and claim modes leave assigned_to as None
-
-            conn.execute(
-                """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status)
-                   VALUES (?, ?, ?, 'pending')""",
-                (chore["id"], target_str, assigned_to),
-            )
-            created += 1
+            continue
 
     conn.commit()
     logger.info("Generated %d chore instances for next %d days", created, days_ahead)

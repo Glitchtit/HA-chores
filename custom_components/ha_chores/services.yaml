@@ -67,7 +67,9 @@ create_chore:
     recurrence:
       name: Recurrence
       description: >-
-        Optional recurrence rule (e.g. "daily", "weekly", "FREQ=WEEKLY"). Leave
+        Optional recurrence rule. Use "daily", "weekly:mon,thu" (any mix of
+        mon,tue,wed,thu,fri,sat,sun), "biweekly:even" or "biweekly:odd" (both
+        land on Fridays), or "monthly:1,15" (days of the month, 1-31). Leave
         blank for a one-off chore.
       required: false
       example: daily

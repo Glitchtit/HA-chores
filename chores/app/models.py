@@ -1,10 +1,71 @@
 """Chores – Pydantic request/response models."""
 
 from __future__ import annotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 
 Category = Literal["dishes", "laundry", "cleaning", "trash", "cooking", "other"]
+
+
+def _invalid_recurrence(value) -> ValueError:
+    return ValueError(
+        f"Invalid recurrence '{value}'. Use daily, weekly:mon,thu, "
+        "biweekly:even|odd, monthly:1,15, or leave blank for one-off."
+    )
+
+
+def validate_recurrence(value):
+    """Validate a recurrence rule, returning it unchanged.
+
+    Accepts exactly:
+      None or ""              → one-off, returned as is
+      "daily"                 → every day
+      "weekly:mon,thu"        → listed weekdays (mon..sun, at least one)
+      "biweekly:even"|"odd"   → Fridays of even/odd ISO weeks
+      "monthly:1,15"          → listed days of month (1..31, at least one)
+      "every:N"               → every N days, N >= 1
+
+    Case-insensitive, whitespace around items allowed (matching
+    parse_recurrence's leniency). Anything else raises ValueError.
+    """
+    if value is None or value == "":
+        return value
+
+    rule = str(value).strip().lower()
+    if rule == "daily":
+        return value
+
+    if ":" not in rule:
+        raise _invalid_recurrence(value)
+
+    rtype, _, payload = rule.partition(":")
+    rtype = rtype.strip()
+    payload = payload.strip()
+
+    if rtype == "weekly":
+        valid_days = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+        days = [d.strip() for d in payload.split(",")]
+        if not days or any(d not in valid_days for d in days):
+            raise _invalid_recurrence(value)
+        return value
+
+    if rtype == "biweekly":
+        if payload not in ("even", "odd"):
+            raise _invalid_recurrence(value)
+        return value
+
+    if rtype == "monthly":
+        for d in [d.strip() for d in payload.split(",")]:
+            if not d.isdigit() or not 1 <= int(d) <= 31:
+                raise _invalid_recurrence(value)
+        return value
+
+    if rtype == "every":
+        if not payload.isdigit() or int(payload) < 1:
+            raise _invalid_recurrence(value)
+        return value
+
+    raise _invalid_recurrence(value)
 
 
 # ── Chore definitions ────────────────────────────────────────────────────────
@@ -22,6 +83,11 @@ class ChoreCreate(BaseModel):
     rotation_order: Optional[list[str]] = None
     followup_chore_id: Optional[int] = None
 
+    @field_validator("recurrence")
+    @classmethod
+    def _validate_recurrence(cls, value):
+        return validate_recurrence(value)
+
 
 class ChoreUpdate(BaseModel):
     name: Optional[str] = None
@@ -36,6 +102,11 @@ class ChoreUpdate(BaseModel):
     rotation_order: Optional[list[str]] = None
     active: Optional[bool] = None
     followup_chore_id: Optional[int] = None
+
+    @field_validator("recurrence")
+    @classmethod
+    def _validate_recurrence(cls, value):
+        return validate_recurrence(value)
 
 
 class Chore(BaseModel):

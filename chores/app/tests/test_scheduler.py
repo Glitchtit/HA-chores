@@ -210,6 +210,38 @@ class TestGenerateInstances:
         ).fetchall()
         assert len(pending) == 0
 
+    def test_invalid_recurrence_does_not_stop_other_chores(self, tmp_db, caplog):
+        """A bad stored rule (legacy row) must not break scheduling for the rest."""
+        import logging
+        from scheduler import generate_instances
+
+        tmp_db.execute(
+            """INSERT INTO chores (id, name, recurrence, active)
+               VALUES (1, 'Broken Rule', 'monthly:first', 1)"""
+        )
+        tmp_db.execute(
+            """INSERT INTO chores (id, name, recurrence, active)
+               VALUES (2, 'Daily Clean', 'daily', 1)"""
+        )
+        tmp_db.commit()
+
+        with caplog.at_level(logging.WARNING, logger="scheduler"):
+            count = generate_instances(days_ahead=3)
+
+        # The daily chore must still get all three instances
+        assert count == 3
+        rows = tmp_db.execute(
+            "SELECT chore_id, COUNT(*) AS n FROM chore_instances GROUP BY chore_id"
+        ).fetchall()
+        by_chore = {r["chore_id"]: r["n"] for r in rows}
+        assert by_chore.get(1, 0) == 0  # broken chore scheduled nothing
+        assert by_chore.get(2, 0) == 3
+
+        # The skip is logged with the chore's name, id and rule
+        skipped = [r for r in caplog.records
+                   if "Broken Rule" in r.getMessage() and "monthly:first" in r.getMessage()]
+        assert skipped, f"expected a warning naming the broken chore, got: {[r.getMessage() for r in caplog.records]}"
+
 
 class TestMarkOverdue:
     def test_marks_past_due(self, tmp_db):

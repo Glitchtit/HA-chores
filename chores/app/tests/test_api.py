@@ -63,6 +63,28 @@ class TestChores:
         resp = client.get("/api/chores/99999")
         assert resp.status_code == 404
 
+    @pytest.mark.parametrize("recurrence", ["FREQ=WEEKLY", "weekly:monday"])
+    def test_create_chore_rejects_bad_recurrence(self, client, recurrence):
+        resp = client.post("/api/chores/", json={"name": "Bad Rule", "recurrence": recurrence})
+        assert resp.status_code == 422
+        # The chore must not have been created
+        assert client.get("/api/chores/", params={"active_only": True}).json() == []
+
+    @pytest.mark.parametrize("recurrence", [
+        "", "daily", "weekly:mon", "weekly:mon,wed,fri", "weekly:tue,thu,sat",
+        "weekly:sat", "weekly:sun", "biweekly:even", "biweekly:odd", "monthly:1",
+    ])
+    def test_create_chore_accepts_ui_presets(self, client, recurrence):
+        resp = client.post("/api/chores/", json={"name": "Preset", "recurrence": recurrence})
+        assert resp.status_code == 201
+        assert resp.json()["recurrence"] == recurrence
+
+    def test_update_chore_rejects_bad_recurrence(self, client):
+        chore_id = client.post("/api/chores/", json={"name": "Updatable"}).json()["id"]
+        resp = client.put(f"/api/chores/{chore_id}", json={"recurrence": "FREQ=WEEKLY"})
+        assert resp.status_code == 422
+        assert client.get(f"/api/chores/{chore_id}").json()["recurrence"] is None
+
 
 class TestAssignments:
     def test_create_instance(self, client, tmp_db):

@@ -1,3 +1,9 @@
+## 0.8.19
+
+- A chore with a repeat rule Chores cannot read (for example "monthly:first" or "FREQ=WEEKLY") is now refused when you save it, with a message saying which formats work. Before, one such chore stopped all scheduling, overdue marking, reminders and midnight decay for every chore; ones already stored are now skipped and logged
+- Integration 0.5.16: the create_chore service describes the repeat formats that actually work
+- Security: axios updated in the app (lockfile only)
+
 ## 0.8.18
 
 - If Chores cannot reach Home Assistant when it refreshes the family list (at start-up and every six hours), everyone now stays as they are. Before, one Home Assistant restart at the wrong moment deleted every family member together with their XP, level, tokens, streaks, badges, shop items and pets
