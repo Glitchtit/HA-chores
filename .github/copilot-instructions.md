@@ -22,9 +22,19 @@ cd chores/frontend
 npm install
 npm run dev
 npm run build
+npm test
 ```
 
-No tests or linter are configured.
+`npm test` runs the node:test unit tests (`src/**/*.test.js`). No linter is configured.
+
+### Integration (custom_components/ha_chores)
+
+```bash
+cd custom_components/ha_chores/tests
+python -m pytest -q
+```
+
+`conftest.py` stubs `homeassistant`, so Home Assistant itself does not need to be installed.
 
 ## Architecture
 
