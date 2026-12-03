@@ -373,4 +373,7 @@ app.include_router(stats.router)
 
 # ── Entry point ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8100, log_level="info")
+    # Dual-stack socket: sibling add-ons resolve our hostname to IPv4 and IPv6; IPv4-only made their nginx log connection-refused
+    import socket
+    sock = socket.create_server(("", 8100), family=socket.AF_INET6, dualstack_ipv6=True)
+    uvicorn.Server(uvicorn.Config(app, log_level="info")).run(sockets=[sock])

@@ -1,3 +1,7 @@
+## 0.8.20
+
+- The Chores API now also answers on its IPv6 address, so Stock stop logging "connect() failed (111: Connection refused)" for calls to it (they were already working over IPv4)
+
 ## 0.8.19
 
 - A chore with a repeat rule Chores cannot read (for example "monthly:first" or "FREQ=WEEKLY") is now refused when you save it, with a message saying which formats work. Before, one such chore stopped all scheduling, overdue marking, reminders and midnight decay for every chore; ones already stored are now skipped and logged
