@@ -61,11 +61,13 @@ The integration polls the add-on every 5 minutes and creates:
 | `ha_chores.create_chore` | Add a new chore to the household catalog |
 | `ha_chores.schedule_chore` | Put a chore on someone's plate for a given date, by chore and person name |
 | `ha_chores.assign_chore` | Hand an already scheduled chore to someone else |
+| `ha_chores.claim_chore` | Claim an open chore nobody is assigned to yet, by instance id and person name |
 | `ha_chores.complete_chore` | Mark a person's open chore done, by chore and person name |
+| `ha_chores.undo` | Take back a chore change made in the last hour (a completion, a scheduled chore or a newly created chore) |
 | `ha_chores.list_chores` | Return the chore catalog |
 | `ha_chores.leaderboard` | Return this month's leaderboard |
 
-`list_chores` and `leaderboard` return data (call them with `return_response`); the other four can optionally return the add-on's reply.
+`list_chores` and `leaderboard` return data (call them with `return_response`); the other six can optionally return the add-on's reply.
 
 ## 🧩 The family
 
