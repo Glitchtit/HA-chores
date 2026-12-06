@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import * as api from '../api';
 import { localISODate } from '../utils/date';
 
@@ -50,6 +50,10 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
   // True once the user has manually edited XP, so a later difficulty change
   // won't clobber their custom value (applies to both create and edit).
   const [xpTouched, setXpTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Real double-tap guard: state updates are not synchronous, so the ref is
+  // what handleSubmit actually checks; the state only drives disabled styling.
+  const savingRef = useRef(false);
 
   const choreMap = useMemo(() => Object.fromEntries(chores.map(c => [c.id, c])), [chores]);
   const followupIds = useMemo(() => new Set(chores.map(c => c.followup_chore_id).filter(Boolean)), [chores]);
@@ -74,7 +78,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
   const resetForm = () => {
     setForm({
       name: '', description: '', icon: '🧹', xp_reward: 10,
-      difficulty: 'medium', recurrence: '', estimated_minutes: '',
+      difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
       assignment_mode: 'manual', rotation_order: [],
       followup_chore_id: '',
     });
@@ -105,6 +109,9 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     const data = {
       ...form,
       xp_reward: parseInt(form.xp_reward) || 10,
@@ -125,6 +132,9 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       load();
     } catch {
       addToast('Failed to save chore', 'error');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -435,7 +445,8 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
 
               <div className="flex gap-2 pt-2">
                 <button type="submit"
-                  className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-medium">
+                  disabled={saving}
+                  className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-medium disabled:opacity-50">
                   {editId ? 'Update' : 'Create'}
                 </button>
                 <button type="button" onClick={resetForm}

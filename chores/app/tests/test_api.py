@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import pytest
 from fastapi.testclient import TestClient
 
+from datetime import date, timedelta
+
 
 @pytest.fixture
 def client(tmp_db):
@@ -591,3 +593,31 @@ class TestRecentCompletions:
         resp = client.get("/api/completions/recent", params={"person": "person.alice"})
         assert resp.status_code == 200
         assert resp.json() == []
+
+
+def test_editing_xp_keeps_hand_assigned_instance(client):
+    chore = client.post("/api/chores/", json={"name": "Clean garage"}).json()
+    due = (date.today() + timedelta(days=2)).isoformat()
+    inst = client.post("/api/assignments/", json={
+        "chore_id": chore["id"], "due_date": due, "assigned_to": "person.kid"})
+    assert inst.status_code in (200, 201), inst.text
+    # The edit form always sends the full chore, unchanged mode/rotation included.
+    r = client.put(f"/api/chores/{chore['id']}", json={
+        "name": "Clean garage", "xp_reward": 15,
+        "assignment_mode": chore["assignment_mode"], "rotation_order": None})
+    assert r.status_code == 200
+    left = client.get("/api/assignments/", params={"status": "pending"}).json()
+    assert [i["id"] for i in left] == [inst.json()["id"]]
+
+
+def test_changing_assignment_mode_clears_pending_instances(client):
+    chore = client.post("/api/chores/", json={"name": "Dishes", "assignment_mode": "manual"}).json()
+    due = (date.today() + timedelta(days=2)).isoformat()
+    inst = client.post("/api/assignments/", json={
+        "chore_id": chore["id"], "due_date": due, "assigned_to": "person.kid"})
+    assert inst.status_code in (200, 201), inst.text
+    r = client.put(f"/api/chores/{chore['id']}", json={
+        "assignment_mode": "rotation", "rotation_order": ["person.a", "person.b"]})
+    assert r.status_code == 200
+    left = client.get("/api/assignments/", params={"status": "pending"}).json()
+    assert inst.json()["id"] not in [i["id"] for i in left]

@@ -7,8 +7,13 @@ export default function MyChores({ activePerson, persons, addToast }) {
   const [instances, setInstances] = useState([]);
   const [filter, setFilter] = useState('active');
   const [loading, setLoading] = useState(true);
+  const [completingIds, setCompletingIds] = useState(() => new Set());
   const { triggerEffects } = useGameEffects();
   const doneButtonRefs = useRef({});
+  // Real double-tap guard: state updates are not synchronous, so the ref is
+  // what handleComplete actually checks; the state only drives the button's
+  // disabled styling.
+  const completeBusyRef = useRef(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,6 +44,9 @@ export default function MyChores({ activePerson, persons, addToast }) {
   useEffect(() => { load(); }, [load]);
 
   const handleComplete = async (id) => {
+    if (completeBusyRef.current.has(id)) return;
+    completeBusyRef.current.add(id);
+    setCompletingIds(prev => new Set(prev).add(id));
     try {
       // Duplicate-attribution guard: warn if this person already completed
       // any chore in the last hour. A lookup failure must never block
@@ -57,7 +65,7 @@ export default function MyChores({ activePerson, persons, addToast }) {
       }
       const statsBeforePromise = activePerson ? api.getPersonStats(activePerson).catch(() => null) : Promise.resolve(null);
       const [result, statsBefore] = await Promise.all([
-        api.completeInstance(id, activePerson),
+        api.completeInstance(id, activePerson, '', false, true),
         statsBeforePromise,
       ]);
       addToast(`✅ +${result.xp_awarded} XP${result.leveled_up ? ' · LEVEL UP! 🎉' : ''}`, 'success');
@@ -67,6 +75,13 @@ export default function MyChores({ activePerson, persons, addToast }) {
       load();
     } catch {
       addToast('Failed to complete', 'error');
+    } finally {
+      completeBusyRef.current.delete(id);
+      setCompletingIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -193,7 +208,8 @@ export default function MyChores({ activePerson, persons, addToast }) {
                       <button
                         ref={el => { doneButtonRefs.current[ci.id] = el; }}
                         onClick={() => handleComplete(ci.id)}
-                        className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-base font-medium transition-colors"
+                        disabled={completingIds.has(ci.id)}
+                        className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-base font-medium transition-colors disabled:opacity-50"
                       >
                         ✅ Done
                       </button>

@@ -36,6 +36,8 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
   const todayChoresRef = useRef(null);
   const loadingRef = useRef(true);
   const quickDoneRunningRef = useRef(false);
+  const completeBusyRef = useRef(new Set());
+  const addBusyRef = useRef(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -111,17 +113,19 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
 
     // rAF ensures choreTileRefs / doneButtonRefs are populated after the render cycle
     const raf = requestAnimationFrame(() => {
-      handleComplete(pendingCompleteId);
+      handleComplete(pendingCompleteId, true);
       setPendingCompleteId(null);
       onClearQuickDone?.();
     });
     return () => cancelAnimationFrame(raf);
   }, [pendingCompleteId, todayChores]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleComplete = async (instanceId) => {
+  const handleComplete = async (instanceId, removeOnUndo = false) => {
+    if (completeBusyRef.current.has(instanceId)) return;
+    completeBusyRef.current.add(instanceId);
     setCompletingId(instanceId);
     try {
-      const result = await api.completeInstance(instanceId, activePerson);
+      const result = await api.completeInstance(instanceId, activePerson, '', removeOnUndo, true);
       if (result.followup_triggered && result.followup_name) {
         addToast(`🔗 "${result.followup_name}" is up for grabs, due tomorrow`, 'info');
       }
@@ -147,9 +151,11 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
       setTimeout(() => {
         setPoppingId(null);
         load();
+        completeBusyRef.current.delete(instanceId);
       }, 540);
     } catch (e) {
       addToast('Failed to complete chore', 'error');
+      completeBusyRef.current.delete(instanceId);
     } finally {
       setCompletingId(null);
     }
@@ -166,12 +172,16 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
   };
 
   const handleAdd = async (chore) => {
+    if (addBusyRef.current.has(chore.id)) return;
+    addBusyRef.current.add(chore.id);
     triggerSwoop(tileRefs.current[chore.id], todayChoresRef.current, chore.icon, chore.name);
     try {
       await api.createInstance({ chore_id: chore.id, due_date: localISODate(), assigned_to: activePerson, created_by: activePerson });
       load();
     } catch {
       addToast('Failed to add chore', 'error');
+    } finally {
+      addBusyRef.current.delete(chore.id);
     }
   };
 

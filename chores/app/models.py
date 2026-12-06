@@ -141,6 +141,8 @@ class InstanceComplete(BaseModel):
     notes: str = ""
     # The instance only exists to log this completion: undo deletes it.
     remove_on_undo: bool = False
+    # The app shows the pop-ups from this response, so no replay row is kept.
+    shown_in_app: bool = False
 
 
 class InstanceUndo(BaseModel):
@@ -252,6 +254,7 @@ class CompleteResult(BaseModel):
     pet_delta: Optional[int] = None
     pet_evolved: bool = False
     pet_stage: Optional[str] = None
+    class_pick_prompt: bool = False
 
 
 class PersonBadgeStatus(BaseModel):

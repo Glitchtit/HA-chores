@@ -224,6 +224,41 @@ class TestClassPickPrompt:
         ]
         assert not any(p.get("class_pick_prompt") is True for p in payloads)
 
+    def _complete_at_level_5_cross(self, client, tmp_db, **extra):
+        _seed_person(tmp_db, level=4, xp=395)
+        _seed_chore(tmp_db, chore_id=1, category="dishes", xp_reward=50)
+        from datetime import date as _date
+        cursor = tmp_db.execute(
+            """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status)
+               VALUES (1, ?, 'person.alice', 'pending')""",
+            (_date.today().isoformat(),),
+        )
+        tmp_db.commit()
+        resp = client.post(
+            f"/api/assignments/{cursor.lastrowid}/complete",
+            json={"completed_by": "person.alice", **extra},
+        )
+        assert resp.status_code == 200
+        rows = tmp_db.execute(
+            "SELECT payload FROM pending_celebrations WHERE person_id = ?",
+            ("person.alice",),
+        ).fetchall()
+        return resp.json(), rows
+
+    def test_shown_in_app_returns_prompt_and_keeps_no_replay(self, client, tmp_db):
+        # The app shows the pop-ups from the response; a stored row would
+        # show them a second time on the next load (WRE-453).
+        data, rows = self._complete_at_level_5_cross(client, tmp_db, shown_in_app=True)
+        assert data["leveled_up"] is True
+        assert data["class_pick_prompt"] is True
+        assert rows == []
+
+    def test_without_shown_in_app_keeps_replay(self, client, tmp_db):
+        # Voice and integration completions show nothing: the row stays.
+        data, rows = self._complete_at_level_5_cross(client, tmp_db)
+        assert data["class_pick_prompt"] is True
+        assert len(rows) == 1
+
 
 # ── Migration ─────────────────────────────────────────────────────────────────
 
