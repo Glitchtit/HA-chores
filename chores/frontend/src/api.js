@@ -32,8 +32,8 @@ export const getTodayInstances = (person) =>
 export const createInstance = (data) => api.post('/assignments/', data).then(r => r.data);
 export const claimInstance = (id, personId) =>
   api.post(`/assignments/${id}/claim`, { person_id: personId }).then(r => r.data);
-export const completeInstance = (id, completedBy, notes = '') =>
-  api.post(`/assignments/${id}/complete`, { completed_by: completedBy, notes }).then(r => r.data);
+export const completeInstance = (id, completedBy, notes = '', removeOnUndo = false) =>
+  api.post(`/assignments/${id}/complete`, { completed_by: completedBy, notes, remove_on_undo: removeOnUndo }).then(r => r.data);
 export const skipInstance = (id) => api.post(`/assignments/${id}/skip`).then(r => r.data);
 export const undoInstance = (id) => api.post(`/assignments/${id}/undo`, {}).then(r => r.data);
 export const assignInstance = (id, personId, assignedBy = null) =>

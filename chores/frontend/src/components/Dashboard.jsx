@@ -111,17 +111,17 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
 
     // rAF ensures choreTileRefs / doneButtonRefs are populated after the render cycle
     const raf = requestAnimationFrame(() => {
-      handleComplete(pendingCompleteId);
+      handleComplete(pendingCompleteId, true);
       setPendingCompleteId(null);
       onClearQuickDone?.();
     });
     return () => cancelAnimationFrame(raf);
   }, [pendingCompleteId, todayChores]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleComplete = async (instanceId) => {
+  const handleComplete = async (instanceId, removeOnUndo = false) => {
     setCompletingId(instanceId);
     try {
-      const result = await api.completeInstance(instanceId, activePerson);
+      const result = await api.completeInstance(instanceId, activePerson, '', removeOnUndo);
       if (result.followup_triggered && result.followup_name) {
         addToast(`🔗 "${result.followup_name}" is up for grabs, due tomorrow`, 'info');
       }
