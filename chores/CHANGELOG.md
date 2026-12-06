@@ -1,3 +1,13 @@
+## 0.8.21
+
+- Editing a chore no longer deletes its upcoming instances that were assigned by hand; they are only cleared when the assignment mode or rotation really changes
+- Undoing a chore marked done from Manage Chores now removes the instance it created, so the chore no longer stays pending
+- A new chore is saved with the category the form shows ("Other" by default) instead of showing "Dishes" and saving "Other"
+- Level-up and badge pop-ups from a completion in the app show once, not again the next time the app opens. The level-5 class picker now opens straight away
+- The household view's "Today's progress" counts the chores completed today instead of always saying 0 done
+- Double taps on Done, Add and Save are ignored, so they no longer create duplicate chores or show a false error
+- People synced from Home Assistant in Settings appear in the person picker straight away instead of after a reload
+
 ## 0.8.20
 
 - The Chores API now also answers on its IPv6 address, so Stock stop logging "connect() failed (111: Connection refused)" for calls to it (they were already working over IPv4)
