@@ -222,11 +222,12 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
     try {
       const synced = await api.syncPersons();
       addToast(`Synced ${synced.length} persons from Home Assistant`, 'success');
+      onPersonsChange?.();
     } catch {
       addToast('Failed to sync persons', 'error');
     }
     setSyncing(false);
-  }, [addToast]);
+  }, [addToast, onPersonsChange]);
 
   const handleTestNotification = useCallback(async () => {
     if (!activePerson) return;
