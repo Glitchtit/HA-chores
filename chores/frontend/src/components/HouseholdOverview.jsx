@@ -9,17 +9,20 @@ const DIFFICULTY_LABELS = { easy: '❤️', medium: '💖💖', hard: '❤️‍
 export default function HouseholdOverview({ persons, addToast, onSelectPerson }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [todayChores, setTodayChores] = useState([]);
+  const [doneToday, setDoneToday] = useState(0);
   const [loading, setLoading] = useState(true);
   const [pickerModal, setPickerModal] = useState(null); // { instanceId, action: 'claim'|'complete' }
 
   const load = useCallback(async () => {
     try {
-      const [lb, chores] = await Promise.all([
+      const [lb, chores, completed] = await Promise.all([
         api.getLeaderboard(),
         api.getTodayInstances(),
+        api.getInstances({ status: 'completed', due_date: localISODate() }),
       ]);
       setLeaderboard(lb.entries || []);
       setTodayChores(chores);
+      setDoneToday(completed.length);
     } catch { /* ignore */ }
     setLoading(false);
   }, []);
@@ -56,8 +59,8 @@ export default function HouseholdOverview({ persons, addToast, onSelectPerson })
     }
   });
 
-  const done = todayChores.filter(c => c.status === 'completed').length;
-  const total = todayChores.length;
+  const done = doneToday;
+  const total = todayChores.length + doneToday;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
