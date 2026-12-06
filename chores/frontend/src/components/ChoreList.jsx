@@ -74,7 +74,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
   const resetForm = () => {
     setForm({
       name: '', description: '', icon: '🧹', xp_reward: 10,
-      difficulty: 'medium', recurrence: '', estimated_minutes: '',
+      difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
       assignment_mode: 'manual', rotation_order: [],
       followup_chore_id: '',
     });
