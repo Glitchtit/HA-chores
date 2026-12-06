@@ -57,7 +57,7 @@ export default function MyChores({ activePerson, persons, addToast }) {
       }
       const statsBeforePromise = activePerson ? api.getPersonStats(activePerson).catch(() => null) : Promise.resolve(null);
       const [result, statsBefore] = await Promise.all([
-        api.completeInstance(id, activePerson),
+        api.completeInstance(id, activePerson, '', false, true),
         statsBeforePromise,
       ]);
       addToast(`✅ +${result.xp_awarded} XP${result.leveled_up ? ' · LEVEL UP! 🎉' : ''}`, 'success');

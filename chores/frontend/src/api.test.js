@@ -36,3 +36,16 @@ test('completeInstance sends remove_on_undo when asked', async () => {
   const body = JSON.parse(lastConfig.data);
   assert.equal(body.remove_on_undo, true);
 });
+test('completeInstance defaults to shown_in_app false', async () => {
+  lastConfig = null;
+  await api.completeInstance(5, 'person.a');
+  assert.equal(JSON.parse(lastConfig.data).shown_in_app, false);
+});
+
+test('completeInstance sends shown_in_app when asked', async () => {
+  lastConfig = null;
+  await api.completeInstance(5, 'person.a', '', false, true);
+  const body = JSON.parse(lastConfig.data);
+  assert.equal(body.shown_in_app, true);
+  assert.equal(body.remove_on_undo, false);
+});

@@ -158,6 +158,7 @@ def apply_completion(
     bg: BackgroundTasks | None,
     suppress_followup: bool = False,
     remove_on_undo: bool = False,
+    shown_in_app: bool = False,
 ) -> dict:
     """Shared completion logic. Returns the same dict shape as CompleteResult."""
     row = instance_row
@@ -289,7 +290,11 @@ def apply_completion(
     bundle_tokens = int(quest_result.get("bundle_tokens") or 0) if quest_result else 0
     bundle_awarded = bool(quest_result and quest_result.get("bundle_awarded"))
 
-    if leveled_up or new_badges or earned_powerup or stage_changed or class_prompt or bundle_awarded:
+    # A pending celebration replays the pop-ups on the next app load; when the
+    # app already showed them from this response it would show them twice.
+    if not shown_in_app and (
+        leveled_up or new_badges or earned_powerup or stage_changed or class_prompt or bundle_awarded
+    ):
         payload = {
             "old_level": old_level,
             "new_level": new_level,
@@ -379,6 +384,7 @@ def apply_completion(
         "pet_delta": pet_delta,
         "pet_evolved": stage_changed,
         "pet_stage": new_stage,
+        "class_pick_prompt": class_prompt,
     }
 
 
@@ -396,7 +402,8 @@ async def complete_instance(instance_id: int, body: InstanceComplete, bg: Backgr
     if not row:
         raise HTTPException(404, "Instance not found")
     return apply_completion(
-        conn, row, body.completed_by, body.notes, bg=bg, remove_on_undo=body.remove_on_undo
+        conn, row, body.completed_by, body.notes, bg=bg,
+        remove_on_undo=body.remove_on_undo, shown_in_app=body.shown_in_app,
     )
 
 

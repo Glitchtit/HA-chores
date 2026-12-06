@@ -121,7 +121,7 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
   const handleComplete = async (instanceId, removeOnUndo = false) => {
     setCompletingId(instanceId);
     try {
-      const result = await api.completeInstance(instanceId, activePerson, '', removeOnUndo);
+      const result = await api.completeInstance(instanceId, activePerson, '', removeOnUndo, true);
       if (result.followup_triggered && result.followup_name) {
         addToast(`🔗 "${result.followup_name}" is up for grabs, due tomorrow`, 'info');
       }
