@@ -103,6 +103,48 @@ class TestPetStateLogic:
         ).fetchone()["happiness"]
         assert new_val == 80 - 9
 
+    def test_decay_sets_tick_to_local_midnight(self, tmp_db):
+        """WRE-560: after decaying, last_tick_at is today's local midnight, not
+        now, so a midnight tick that drifts a few minutes still sees >= 1 day."""
+        import pets
+        _seed_person(tmp_db)
+        tmp_db.execute(
+            """UPDATE pet_states
+               SET happiness = 80,
+                   last_tick_at = datetime('now', '-2 days')
+               WHERE person_id = ?""",
+            ("person.alice",),
+        )
+        tmp_db.commit()
+        assert pets.decay_all(tmp_db) == 1
+        row = tmp_db.execute(
+            """SELECT happiness,
+                      last_tick_at = datetime(date('now', 'localtime'), 'utc') AS at_midnight
+               FROM pet_states WHERE person_id = ?""",
+            ("person.alice",),
+        ).fetchone()
+        assert row["happiness"] == 80 - 6
+        assert row["at_midnight"] == 1
+
+    def test_decay_one_night_after_midnight_tick(self, tmp_db):
+        """WRE-560: last tick stored as yesterday's local midnight; tonight's
+        tick decays one day however early after midnight it runs."""
+        import pets
+        _seed_person(tmp_db)
+        tmp_db.execute(
+            """UPDATE pet_states
+               SET happiness = 80,
+                   last_tick_at = datetime(date('now', 'localtime'), 'utc', '-1 day')
+               WHERE person_id = ?""",
+            ("person.alice",),
+        )
+        tmp_db.commit()
+        assert pets.decay_all(tmp_db) == 1
+        new_val = tmp_db.execute(
+            "SELECT happiness FROM pet_states WHERE person_id = ?", ("person.alice",)
+        ).fetchone()["happiness"]
+        assert new_val == 80 - 3
+
     def test_decay_clamps_at_zero(self, tmp_db):
         import pets
         _seed_person(tmp_db)
