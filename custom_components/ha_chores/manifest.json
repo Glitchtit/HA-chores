@@ -1,10 +1,13 @@
 {
   "domain": "ha_chores",
   "name": "Chores",
-  "version": "0.5.20",
+  "version": "0.5.21",
   "documentation": "https://github.com/Glitchtit/HA-chores",
   "requirements": [
     "httpx>=0.28.0"
+  ],
+  "after_dependencies": [
+    "hassio"
   ],
   "dependencies": [
     "http"
