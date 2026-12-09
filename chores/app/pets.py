@@ -81,6 +81,10 @@ def decay_all(conn: sqlite3.Connection) -> int:
     """Apply daily happiness decay to every pet based on elapsed whole days since
     last_tick_at. Multi-day absences decay once, not compounded.
 
+    last_tick_at is then set to the start of the current local day (in UTC),
+    not to now: the scheduler's midnight tick drifts by a few minutes, so a
+    tick at 00:03 after one at 00:10 is under 24 h and would skip a night.
+
     Returns the number of pets that were decayed.
     """
     rows = conn.execute(
@@ -97,7 +101,7 @@ def decay_all(conn: sqlite3.Connection) -> int:
         conn.execute(
             """UPDATE pet_states
                SET happiness = ?,
-                   last_tick_at = CURRENT_TIMESTAMP
+                   last_tick_at = datetime(date('now', 'localtime'), 'utc')
                WHERE person_id = ?""",
             (new_val, r["person_id"]),
         )

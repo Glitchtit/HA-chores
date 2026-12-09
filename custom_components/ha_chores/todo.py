@@ -68,18 +68,24 @@ class ChoresPersonTodo(CoordinatorEntity, TodoListEntity):
         """Mark a chore as completed when the todo item is checked off."""
         if item.status != TodoItemStatus.COMPLETED:
             raise HomeAssistantError("Chores can only be checked off here; edit them in the Chores app")
-        async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
-            resp = await client.post(
-                f"{self.coordinator.addon_url}/api/assignments/{item.uid}/complete",
-                json={"completed_by": self._person_id, "notes": "Completed via HA Todo"},
-            )
-            resp.raise_for_status()
+        try:
+            async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
+                resp = await client.post(
+                    f"{self.coordinator.addon_url}/api/assignments/{item.uid}/complete",
+                    json={"completed_by": self._person_id, "notes": "Completed via HA Todo"},
+                )
+                resp.raise_for_status()
+        except (httpx.HTTPError, OSError) as exc:
+            raise HomeAssistantError(f"Could not complete '{item.summary}' in Chores: {exc}") from exc
         await self.coordinator.async_refresh()
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         """Skip chores when deleted from todo list."""
-        async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
-            for uid in uids:
-                resp = await client.post(f"{self.coordinator.addon_url}/api/assignments/{uid}/skip")
-                resp.raise_for_status()
+        try:
+            async with httpx.AsyncClient(verify=get_default_context(), timeout=10) as client:
+                for uid in uids:
+                    resp = await client.post(f"{self.coordinator.addon_url}/api/assignments/{uid}/skip")
+                    resp.raise_for_status()
+        except (httpx.HTTPError, OSError) as exc:
+            raise HomeAssistantError(f"Could not skip chores in Chores: {exc}") from exc
         await self.coordinator.async_refresh()
