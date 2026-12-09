@@ -61,6 +61,25 @@ class TestChores:
         resp = client.delete(f"/api/chores/{chore_id}")
         assert resp.status_code == 204
 
+    def test_delete_chore_with_completions_is_refused(self, client, tmp_db):
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.mira', 'Mira')")
+        tmp_db.commit()
+        cid = client.post("/api/chores/", json={"name": "Rake leaves", "xp_reward": 50}).json()["id"]
+        iid = client.post("/api/assignments/", json={
+            "chore_id": cid, "due_date": date.today().isoformat(),
+            "assigned_to": "person.mira", "created_by": "person.mira",
+        }).json()["id"]
+        assert client.post(f"/api/assignments/{iid}/complete", json={"completed_by": "person.mira"}).status_code == 200
+        before = client.get("/api/gamification/leaderboard").json()["entries"][0]["xp_month"]
+        assert before == 50
+
+        resp = client.delete(f"/api/chores/{cid}")
+
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == "This chore has completions; deactivate it instead"
+        assert client.get(f"/api/chores/{cid}").status_code == 200
+        assert client.get("/api/gamification/leaderboard").json()["entries"][0]["xp_month"] == 50
+
     def test_get_nonexistent_chore(self, client):
         resp = client.get("/api/chores/99999")
         assert resp.status_code == 404

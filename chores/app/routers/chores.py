@@ -124,5 +124,12 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
 @router.delete("/{chore_id}", status_code=204)
 async def delete_chore(chore_id: int):
     conn = get_connection()
+    # Completed instances carry the XP the leaderboard counts; deleting them
+    # (ON DELETE CASCADE) would take those points off this month's board.
+    if conn.execute(
+        "SELECT 1 FROM chore_instances WHERE chore_id = ? AND status = 'completed' LIMIT 1",
+        (chore_id,),
+    ).fetchone():
+        raise HTTPException(409, "This chore has completions; deactivate it instead")
     conn.execute("DELETE FROM chores WHERE id = ?", (chore_id,))
     conn.commit()
