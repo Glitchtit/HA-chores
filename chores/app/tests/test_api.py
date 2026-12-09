@@ -87,6 +87,22 @@ class TestChores:
         assert resp.status_code == 422
         assert client.get(f"/api/chores/{chore_id}").json()["recurrence"] is None
 
+    @pytest.mark.parametrize("field,value", [
+        ("difficulty", "Medium"),
+        ("difficulty", "normal"),
+        ("assignment_mode", "rotate"),
+    ])
+    def test_create_chore_rejects_unknown_enum_value(self, client, field, value):
+        resp = client.post("/api/chores/", json={"name": "Water plants", field: value})
+        assert resp.status_code == 422
+        # The chore must not have been created
+        assert client.get("/api/chores/", params={"active_only": True}).json() == []
+
+    def test_update_chore_rejects_unknown_difficulty(self, client):
+        chore_id = client.post("/api/chores/", json={"name": "Water plants"}).json()["id"]
+        resp = client.put(f"/api/chores/{chore_id}", json={"difficulty": "normal"})
+        assert resp.status_code == 422
+
 
 class TestAssignments:
     def test_create_instance(self, client, tmp_db):
