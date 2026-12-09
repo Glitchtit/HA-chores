@@ -1,3 +1,9 @@
+## 0.8.22
+
+- Pets now lose happiness every night. Before, the midnight check ran a few minutes earlier or later each night and often counted the gap as less than a day, so about half the nights were skipped
+- The "What's new" window shows again after an update; the changelog was missing from the image build
+- Integration 0.5.19: when checking off or skipping a chore in a Home Assistant to-do list fails, Home Assistant now says why (the add-on refused it, or could not be reached) instead of "Unknown error"
+
 ## 0.8.21
 
 - Editing a chore no longer deletes its upcoming instances that were assigned by hand; they are only cleared when the assignment mode or rotation really changes
