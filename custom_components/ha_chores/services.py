@@ -29,6 +29,8 @@ SERVICE_LEADERBOARD = "leaderboard"
 SERVICE_UNDO = "undo"
 
 _VALID_CATEGORIES = ["dishes", "laundry", "cleaning", "trash", "cooking", "other"]
+_VALID_DIFFICULTIES = ["easy", "medium", "hard"]
+_VALID_ASSIGNMENT_MODES = ["manual", "rotation", "claim"]
 
 _CREATE_CHORE_SCHEMA = vol.Schema(
     {
@@ -36,11 +38,11 @@ _CREATE_CHORE_SCHEMA = vol.Schema(
         vol.Optional("description", default=""): cv.string,
         vol.Optional("icon", default="🧹"): cv.string,
         vol.Optional("xp_reward", default=10): vol.Coerce(int),
-        vol.Optional("difficulty", default="medium"): cv.string,
+        vol.Optional("difficulty", default="medium"): vol.All(cv.string, vol.Lower, vol.In(_VALID_DIFFICULTIES)),
         vol.Optional("category", default="other"): vol.In(_VALID_CATEGORIES),
         vol.Optional("recurrence"): vol.Any(None, cv.string),
         vol.Optional("estimated_minutes"): vol.Any(None, vol.Coerce(int)),
-        vol.Optional("assignment_mode", default="manual"): cv.string,
+        vol.Optional("assignment_mode", default="manual"): vol.All(cv.string, vol.Lower, vol.In(_VALID_ASSIGNMENT_MODES)),
     }
 )
 

@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 
 Category = Literal["dishes", "laundry", "cleaning", "trash", "cooking", "other"]
+Difficulty = Literal["easy", "medium", "hard"]
+AssignmentMode = Literal["manual", "rotation", "claim"]
 
 
 def _invalid_recurrence(value) -> ValueError:
@@ -75,11 +77,11 @@ class ChoreCreate(BaseModel):
     description: str = ""
     icon: str = "🧹"
     xp_reward: int = 10
-    difficulty: str = "medium"
+    difficulty: Difficulty = "medium"
     category: Category = "other"
     recurrence: Optional[str] = None
     estimated_minutes: Optional[int] = None
-    assignment_mode: str = "manual"
+    assignment_mode: AssignmentMode = "manual"
     rotation_order: Optional[list[str]] = None
     followup_chore_id: Optional[int] = None
 
@@ -94,11 +96,11 @@ class ChoreUpdate(BaseModel):
     description: Optional[str] = None
     icon: Optional[str] = None
     xp_reward: Optional[int] = None
-    difficulty: Optional[str] = None
+    difficulty: Optional[Difficulty] = None
     category: Optional[Category] = None
     recurrence: Optional[str] = None
     estimated_minutes: Optional[int] = None
-    assignment_mode: Optional[str] = None
+    assignment_mode: Optional[AssignmentMode] = None
     rotation_order: Optional[list[str]] = None
     active: Optional[bool] = None
     followup_chore_id: Optional[int] = None

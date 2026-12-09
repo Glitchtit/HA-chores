@@ -14,7 +14,7 @@ def _install_stubs() -> None:
     # voluptuous
     if "voluptuous" not in sys.modules:
         vol = types.ModuleType("voluptuous")
-        for _name in ("Schema", "Required", "Optional", "Coerce", "All", "Any", "In"):
+        for _name in ("Schema", "Required", "Optional", "Coerce", "All", "Any", "In", "Lower"):
             setattr(vol, _name, lambda *a, **k: None)
         sys.modules["voluptuous"] = vol
 

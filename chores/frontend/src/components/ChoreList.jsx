@@ -138,13 +138,20 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (chore) => {
     if (!confirm('Delete this chore and all its instances?')) return;
     try {
-      await api.deleteChore(id);
+      await api.deleteChore(chore.id);
       addToast('Chore deleted', 'success');
       load();
-    } catch {
+    } catch (e) {
+      // 409: it has completions, whose XP the leaderboard still counts.
+      if (e?.response?.status === 409) {
+        const detail = e.response.data?.detail || 'This chore has completions; deactivate it instead';
+        if (!chore.active) addToast(detail, 'error');
+        else if (confirm(`${detail}. Deactivate "${chore.name}" now?`)) handleToggleActive(chore);
+        return;
+      }
       addToast('Failed to delete', 'error');
     }
   };
@@ -248,7 +255,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
               title={c.active ? 'Deactivate' : 'Activate'}>
               {c.active ? '⏸️' : '▶️'}
             </button>
-            <button onClick={() => handleDelete(c.id)}
+            <button onClick={() => handleDelete(c)}
               className="py-2.5 px-4 bg-gray-700 hover:bg-red-900 rounded-lg text-base text-red-400 transition-colors"
               title="Delete">
               🗑️

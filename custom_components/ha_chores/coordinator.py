@@ -45,9 +45,12 @@ class ChoresCoordinator(DataUpdateCoordinator):
 
                 health_resp, persons_resp, leaderboard_resp, instances_resp, challenge_resp, boss_resp = results
 
-                persons = persons_resp.json() if persons_resp.status_code == 200 else []
-                leaderboard = leaderboard_resp.json() if leaderboard_resp.status_code == 200 else {}
-                instances = instances_resp.json() if instances_resp.status_code == 200 else []
+                persons_resp.raise_for_status()
+                leaderboard_resp.raise_for_status()
+                instances_resp.raise_for_status()
+                persons = persons_resp.json()
+                leaderboard = leaderboard_resp.json()
+                instances = instances_resp.json()
                 health = health_resp.json() if health_resp.status_code == 200 else {}
                 # Active challenge is optional — older add-ons don't expose it
                 if isinstance(challenge_resp, Exception) or getattr(challenge_resp, "status_code", 0) != 200:

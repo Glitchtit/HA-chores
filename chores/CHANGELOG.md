@@ -1,3 +1,9 @@
+## 0.8.23
+
+- A chore that has been completed can no longer be deleted, because deleting it also took this month's points for it off the leaderboard. Chores offers to pause it instead; chores never completed delete as before
+- A chore with an unknown difficulty or assignment mode is refused with a clear message instead of an internal error
+- Integration 0.5.20: when the add-on answers with an error, the Home Assistant entities go unavailable instead of showing no chores and nothing overdue. Creating a chore by voice with an unknown difficulty or assignment mode is refused before the confirmation question
+
 ## 0.8.22
 
 - Pets now lose happiness every night. Before, the midnight check ran a few minutes earlier or later each night and often counted the gap as less than a day, so about half the nights were skipped

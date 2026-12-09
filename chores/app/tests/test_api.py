@@ -61,6 +61,25 @@ class TestChores:
         resp = client.delete(f"/api/chores/{chore_id}")
         assert resp.status_code == 204
 
+    def test_delete_chore_with_completions_is_refused(self, client, tmp_db):
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.mira', 'Mira')")
+        tmp_db.commit()
+        cid = client.post("/api/chores/", json={"name": "Rake leaves", "xp_reward": 50}).json()["id"]
+        iid = client.post("/api/assignments/", json={
+            "chore_id": cid, "due_date": date.today().isoformat(),
+            "assigned_to": "person.mira", "created_by": "person.mira",
+        }).json()["id"]
+        assert client.post(f"/api/assignments/{iid}/complete", json={"completed_by": "person.mira"}).status_code == 200
+        before = client.get("/api/gamification/leaderboard").json()["entries"][0]["xp_month"]
+        assert before == 50
+
+        resp = client.delete(f"/api/chores/{cid}")
+
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == "This chore has completions; deactivate it instead"
+        assert client.get(f"/api/chores/{cid}").status_code == 200
+        assert client.get("/api/gamification/leaderboard").json()["entries"][0]["xp_month"] == 50
+
     def test_get_nonexistent_chore(self, client):
         resp = client.get("/api/chores/99999")
         assert resp.status_code == 404
@@ -86,6 +105,22 @@ class TestChores:
         resp = client.put(f"/api/chores/{chore_id}", json={"recurrence": "FREQ=WEEKLY"})
         assert resp.status_code == 422
         assert client.get(f"/api/chores/{chore_id}").json()["recurrence"] is None
+
+    @pytest.mark.parametrize("field,value", [
+        ("difficulty", "Medium"),
+        ("difficulty", "normal"),
+        ("assignment_mode", "rotate"),
+    ])
+    def test_create_chore_rejects_unknown_enum_value(self, client, field, value):
+        resp = client.post("/api/chores/", json={"name": "Water plants", field: value})
+        assert resp.status_code == 422
+        # The chore must not have been created
+        assert client.get("/api/chores/", params={"active_only": True}).json() == []
+
+    def test_update_chore_rejects_unknown_difficulty(self, client):
+        chore_id = client.post("/api/chores/", json={"name": "Water plants"}).json()["id"]
+        resp = client.put(f"/api/chores/{chore_id}", json={"difficulty": "normal"})
+        assert resp.status_code == 422
 
 
 class TestAssignments:
