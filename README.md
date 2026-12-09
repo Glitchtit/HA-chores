@@ -52,7 +52,7 @@
 
 The integration polls the add-on every 5 minutes and creates:
 
-- **Sensors** — `Chores Overdue` (number of overdue chores), `Chores Active Challenge` (this week's goal and progress), `Chores Active Boss` (current boss event and its objectives), plus XP, level, streak and tokens sensors for each person
+- **Sensors** — `Chores Overdue` (number of overdue chores), `Chores Unclaimed` (number of open chores nobody is assigned to; its `chores` attribute lists them oldest due first, with the instance id `ha_chores.claim_chore` takes), `Chores Active Challenge` (this week's goal and progress), `Chores Active Boss` (current boss event and its objectives), plus XP, level, streak and tokens sensors for each person
 - **A to-do list per person** — their open chores; checking one off completes it and deleting one skips it
 - **A `Chores` calendar** — every scheduled chore on its due date
 
