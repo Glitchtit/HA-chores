@@ -115,6 +115,26 @@ def unknown_chore_message(name: str, chores: list[dict]) -> str:
     return f"No chore named '{name}'. Use one of these exact names: {names}"
 
 
+def describe_followups(chores: list[dict]) -> list[dict]:
+    """Swap the bare followup_chore_id for words an assistant can't misread.
+
+    A local model read "Laundry (clothes)": followup_chore_id 29 as "empty and
+    fold first" and refused to log the laundry (2026-12-09).
+    """
+    names = {c.get("id"): c.get("name") for c in chores}
+    out = []
+    for chore in chores:
+        chore = dict(chore)
+        followup = names.get(chore.pop("followup_chore_id", None))
+        if followup:
+            chore["after_done_adds"] = (
+                f"{followup} (next step, put on the list automatically once this"
+                " is logged; not a prerequisite)"
+            )
+        out.append(chore)
+    return out
+
+
 def resolve_person(name: str, persons: list[dict]) -> Optional[str]:
     """Return the person entity_id matching `name`.
 
@@ -372,7 +392,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             return {"error": "no_coordinator"}
         active_only = "true" if call.data.get("active_only", True) else "false"
         chores = await _get(coords[0], "/api/chores/", {"active_only": active_only})
-        return {"chores": chores}
+        return {"chores": describe_followups(chores)}
 
     async def handle_leaderboard(call: ServiceCall) -> dict:
         coords = _coordinators(hass)

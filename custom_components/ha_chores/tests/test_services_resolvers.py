@@ -171,6 +171,19 @@ def test_unknown_chore_message_lists_real_names():
     assert msg.endswith("Vacuum a bit, Clean toilet")
 
 
+def test_followup_is_named_as_a_next_step_not_an_id():
+    chores = [
+        {"id": 5, "name": "Laundry (clothes)", "followup_chore_id": 29},
+        {"id": 29, "name": "Empty washing machine", "followup_chore_id": None},
+    ]
+    out = services.describe_followups(chores)
+    assert "followup_chore_id" not in out[0] and "followup_chore_id" not in out[1]
+    assert out[0]["after_done_adds"].startswith("Empty washing machine")
+    assert "not a prerequisite" in out[0]["after_done_adds"]
+    assert "after_done_adds" not in out[1]
+    assert chores[0]["followup_chore_id"] == 29  # caller's list left alone
+
+
 def test_complete_logs_a_chore_nothing_was_scheduled_for(monkeypatch):
     """"I just vacuumed" with no open instance: create today's, then complete it."""
     import asyncio
