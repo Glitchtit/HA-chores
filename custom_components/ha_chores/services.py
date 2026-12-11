@@ -39,7 +39,7 @@ _CREATE_CHORE_SCHEMA = vol.Schema(
         vol.Optional("icon", default="🧹"): cv.string,
         vol.Optional("xp_reward", default=10): vol.Coerce(int),
         vol.Optional("difficulty", default="medium"): vol.All(cv.string, vol.Lower, vol.In(_VALID_DIFFICULTIES)),
-        vol.Optional("category", default="other"): vol.In(_VALID_CATEGORIES),
+        vol.Optional("category", default="other"): vol.All(cv.string, vol.Lower, vol.In(_VALID_CATEGORIES)),
         vol.Optional("recurrence"): vol.Any(None, cv.string),
         vol.Optional("estimated_minutes"): vol.Any(None, vol.Coerce(int)),
         vol.Optional("assignment_mode", default="manual"): vol.All(cv.string, vol.Lower, vol.In(_VALID_ASSIGNMENT_MODES)),
