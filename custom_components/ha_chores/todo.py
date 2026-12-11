@@ -1,6 +1,8 @@
 """Chores – Todo list entities for HA (per-person chore lists)."""
 
 from __future__ import annotations
+from datetime import date
+
 import httpx
 from homeassistant.components.todo import (
     TodoItem,
@@ -17,6 +19,14 @@ from homeassistant.util.ssl import get_default_context
 
 from .const import DOMAIN
 from .coordinator import ChoresCoordinator
+
+
+def _parse_due(value) -> date | None:
+    """Parse an instance's due_date, returning None when it is missing or unusable."""
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
 
 
 async def async_setup_entry(
@@ -59,7 +69,8 @@ class ChoresPersonTodo(CoordinatorEntity, TodoListEntity):
             )
             items.append(TodoItem(
                 uid=str(inst["id"]),
-                summary=f"{inst.get('chore_icon', '🧹')} {inst.get('chore_name', 'Chore')} ({inst.get('due_date', '')})",
+                summary=f"{inst.get('chore_icon', '🧹')} {inst.get('chore_name', 'Chore')}",
+                due=_parse_due(inst.get("due_date")),
                 status=status,
             ))
         return items
