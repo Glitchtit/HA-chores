@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Optional
 
 import httpx
@@ -154,20 +154,29 @@ def resolve_person(name: str, persons: list[dict]) -> Optional[str]:
     return None
 
 
-def find_open_instance(chore_id: int, person: str, instances: list[dict]) -> Optional[int]:
+def find_open_instance(
+    chore_id: int, person: str, instances: list[dict], today: date
+) -> Optional[int]:
     """Pick the best open chore-instance id for (chore_id, person).
 
     `instances` is the result of GET /api/assignments/?status=...&person=...,
     which returns instances assigned to the person OR unassigned. Prefer an
     instance assigned to the person; fall back to an unassigned one. Among
     candidates, prefer the earliest due_date (overdue/oldest first).
+
+    Instances due after `today` are ignored: a future instance says nothing
+    about today's work, so the caller logs the work as done today instead of
+    ticking off next week's instance.
     """
+    due_today_or_earlier = [
+        i for i in instances if (i.get("due_date") or "") <= today.isoformat()
+    ]
     assigned = [
-        i for i in instances
+        i for i in due_today_or_earlier
         if i.get("chore_id") == chore_id and i.get("assigned_to") == person
     ]
     unassigned = [
-        i for i in instances
+        i for i in due_today_or_earlier
         if i.get("chore_id") == chore_id and i.get("assigned_to") in (None, "")
     ]
     candidates = assigned or unassigned
@@ -328,7 +337,9 @@ def async_register_services(hass: HomeAssistant) -> None:
                 "/api/assignments/",
                 {"status": "pending,claimed,overdue", "person": person},
             )
-            instance_id = find_open_instance(chore_id, person, instances)
+            instance_id = find_open_instance(
+                chore_id, person, instances, dt_util.now().date()
+            )
             created_here = instance_id is None
             if created_here:
                 # Nothing was scheduled: log it as done today, the way the
