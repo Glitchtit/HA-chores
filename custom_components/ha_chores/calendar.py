@@ -1,15 +1,22 @@
 """Chores – Calendar entity showing chore schedule."""
 
 from __future__ import annotations
+
+import logging
 from datetime import datetime, date
+
+import httpx
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util.ssl import get_default_context
 
 from .const import DOMAIN
 from .coordinator import ChoresCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -44,10 +51,38 @@ class ChoresCalendar(CoordinatorEntity, CalendarEntity):
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
         """Return chore events in the given date range."""
-        events = []
         start_str = start_date.date().isoformat() if isinstance(start_date, datetime) else start_date.isoformat()
         end_str = end_date.date().isoformat() if isinstance(end_date, datetime) else end_date.isoformat()
 
+        # The add-on serves every status, so done and skipped chores stay in the
+        # calendar. The coordinator only holds pending/claimed/overdue ones, so
+        # it is just the fallback.
+        try:
+            async with httpx.AsyncClient(verify=get_default_context(), timeout=15) as client:
+                resp = await client.get(
+                    f"{self.coordinator.addon_url}/api/calendar/events",
+                    params={"start": start_str, "end": end_str},
+                )
+                resp.raise_for_status()
+                items = resp.json()
+            return [
+                CalendarEvent(
+                    summary=item["title"],
+                    start=date.fromisoformat(item["start"]),
+                    end=date.fromisoformat(item["end"]),
+                    description=f"Status: {item.get('status', 'unknown')}, Assigned: {item.get('assigned_to') or 'unassigned'}",
+                )
+                for item in items
+            ]
+        except httpx.HTTPError as err:
+            _LOGGER.warning(
+                "Chores calendar could not fetch events from the add-on: %s", err
+            )
+            return self._events_from_coordinator(start_str, end_str)
+
+    def _events_from_coordinator(self, start_str: str, end_str: str) -> list[CalendarEvent]:
+        """Build events from the coordinator's instances (fallback path)."""
+        events = []
         for inst in self.coordinator.data.get("instances", []):
             due = inst.get("due_date", "")
             if start_str <= due <= end_str:
