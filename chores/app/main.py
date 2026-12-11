@@ -248,6 +248,30 @@ async def _scheduler_loop():
 
 
 # ── Lifespan ─────────────────────────────────────────────────────────────────
+async def resolve_timezone(env=os.environ, options_path=None) -> str | None:
+    """Determine the timezone: add-on option first, then TZ, then the HA API.
+
+    The Supervisor always sets TZ in add-on containers, so the documented
+    ``timezone`` option must win over it.
+    """
+    if options_path is None:
+        options_path = env.get("OPTIONS_PATH", "/data/options.json")
+    try:
+        with open(options_path) as f:
+            tz = (json.load(f).get("timezone") or "").strip()
+        if tz:
+            return tz
+    except Exception:
+        pass
+    tz = env.get("TZ")
+    if tz:
+        return tz
+    try:
+        return await get_ha_timezone()
+    except Exception:
+        return None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logging.basicConfig(
@@ -258,21 +282,7 @@ async def lifespan(app: FastAPI):
 
     # Apply timezone from HA config so date.today() returns local time
     import time as _time
-    tz = os.environ.get("TZ")
-    if not tz:
-        # Check add-on options first (/data/options.json written by Supervisor)
-        try:
-            options_path = os.environ.get("OPTIONS_PATH", "/data/options.json")
-            if os.path.exists(options_path):
-                with open(options_path) as f:
-                    tz = json.load(f).get("timezone") or None
-        except Exception:
-            tz = None
-    if not tz:
-        try:
-            tz = await get_ha_timezone()
-        except Exception:
-            tz = None
+    tz = await resolve_timezone()
     if tz:
         os.environ["TZ"] = tz
         _time.tzset()
