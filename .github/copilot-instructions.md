@@ -31,6 +31,7 @@ npm test
 
 ```bash
 cd custom_components/ha_chores/tests
+pip install -r requirements.txt
 python -m pytest -q
 ```
 

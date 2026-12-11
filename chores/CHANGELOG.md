@@ -1,3 +1,8 @@
+## 0.8.24
+
+- The add-on's `timezone` option now takes effect. Before, the timezone Home Assistant's Supervisor gives every add-on always won, so the option was ignored
+- Integration 0.5.23: saying "I did the dishes" ticks off today's or an overdue dishes chore, never next week's. When only a future one is open, the work is logged as done today. Home Assistant to-do lists show each chore's due date as a real date, so they sort by date and mark overdue chores. Creating a chore by voice accepts the category in any case, such as "Cleaning". The Chores calendar shows done and skipped chores too, so past weeks are no longer empty
+
 ## 0.8.23
 
 - A chore that has been completed can no longer be deleted, because deleting it also took this month's points for it off the leaderboard. Chores offers to pause it instead; chores never completed delete as before

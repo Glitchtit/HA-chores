@@ -5,6 +5,10 @@ async_update_todo_item / async_delete_todo_items must turn a refused request
 not let the raw httpx error reach HA as 'Unknown error'. The add-on HTTP API
 is faked by swapping the module's httpx.AsyncClient, as in HA-storage's
 tests/test_todo_update.py.
+
+The same file covers how coordinator instances become to-do items: the due date
+is parsed into TodoItem.due (None when absent or malformed) instead of being
+appended to the summary text.
 """
 
 import asyncio
@@ -14,6 +18,7 @@ import os
 import sys
 import types
 from dataclasses import dataclass
+from datetime import date
 from types import SimpleNamespace
 
 import httpx
@@ -31,6 +36,7 @@ class _TodoItemStatus(str, enum.Enum):
 class _TodoItem:
     uid: str | None = None
     summary: str | None = None
+    due: date | None = None
     status: _TodoItemStatus | None = None
 
 
@@ -194,3 +200,25 @@ def test_skip_success_refreshes(entity):
         f"{ADDON_URL}/api/assignments/8/skip",
     ]
     assert entity.refreshed == [True]
+
+
+# --- instances become to-do items -------------------------------------------
+
+
+def test_todo_item_due_date_is_parsed_not_shown(entity):
+    entity.coordinator.data = {"instances": [
+        {"id": 1, "assigned_to": "person.anna", "chore_name": "Dishes",
+         "chore_icon": "🍽", "due_date": "2026-12-12", "status": "pending"},
+        {"id": 2, "assigned_to": "person.anna", "chore_name": "No date", "status": "pending"},
+        {"id": 3, "assigned_to": "person.anna", "chore_name": "Bad date",
+         "due_date": "not-a-date", "status": "pending"},
+    ]}
+    by_uid = {item.uid: item for item in entity.todo_items}
+
+    dated = by_uid["1"]
+    assert dated.due == date(2026, 12, 12)
+    assert dated.summary == "🍽 Dishes"
+    assert "(2026-12-12)" not in dated.summary
+
+    assert by_uid["2"].due is None
+    assert by_uid["3"].due is None

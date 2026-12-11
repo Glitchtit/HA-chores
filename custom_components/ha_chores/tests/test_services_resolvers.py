@@ -3,6 +3,7 @@
 import os
 import sys
 import types
+from datetime import date
 
 # ── Stub heavy HA / voluptuous deps so services.py imports without an HA install ──
 # services.py only USES these inside handlers, never at import for the resolvers.
@@ -93,6 +94,8 @@ PERSONS = [
     {"entity_id": "person.mira", "name": "Mira"},
 ]
 
+TODAY = date(2026, 6, 1)
+
 
 class TestResolveChoreId:
     def test_exact_match(self):
@@ -137,30 +140,55 @@ class TestFindOpenInstance:
 
     def test_prefers_instance_assigned_to_person(self):
         # chore 1 has an unassigned (id 10) and a mira-assigned (id 11) instance.
-        assert services.find_open_instance(1, "person.mira", self._instances()) == 11
+        assert services.find_open_instance(1, "person.mira", self._instances(), TODAY) == 11
 
     def test_falls_back_to_unassigned(self):
         # chore 1 for thomas: no thomas-assigned instance, fall back to unassigned id 10.
-        assert services.find_open_instance(1, "person.thomas", self._instances()) == 10
+        assert services.find_open_instance(1, "person.thomas", self._instances(), TODAY) == 10
 
     def test_matches_assigned_person_for_other_chore(self):
-        assert services.find_open_instance(2, "person.thomas", self._instances()) == 12
+        assert services.find_open_instance(2, "person.thomas", self._instances(), TODAY) == 12
 
     def test_no_match_returns_none(self):
-        assert services.find_open_instance(99, "person.mira", self._instances()) is None
+        assert services.find_open_instance(99, "person.mira", self._instances(), TODAY) is None
 
     def test_earliest_due_date_wins_among_assigned(self):
         instances = [
             {"id": 20, "chore_id": 5, "status": "pending", "assigned_to": "person.mira", "due_date": "2026-06-01"},
             {"id": 21, "chore_id": 5, "status": "overdue", "assigned_to": "person.mira", "due_date": "2026-05-20"},
         ]
-        assert services.find_open_instance(5, "person.mira", instances) == 21
+        assert services.find_open_instance(5, "person.mira", instances, TODAY) == 21
 
     def test_ignores_chore_id_mismatch_even_if_assigned(self):
         instances = [
             {"id": 30, "chore_id": 7, "status": "pending", "assigned_to": "person.mira", "due_date": "2026-05-25"},
         ]
-        assert services.find_open_instance(8, "person.mira", instances) is None
+        assert services.find_open_instance(8, "person.mira", instances, TODAY) is None
+
+    def test_overdue_unassigned_beats_next_weeks_assigned(self):
+        # Mira is assigned next week's instance (id 41), but an overdue
+        # unassigned one (id 40) is what today's "I did it" means.
+        instances = [
+            {"id": 40, "chore_id": 3, "status": "overdue", "assigned_to": None, "due_date": "2026-05-30"},
+            {"id": 41, "chore_id": 3, "status": "pending", "assigned_to": "person.mira", "due_date": "2026-06-08"},
+        ]
+        assert services.find_open_instance(3, "person.mira", instances, TODAY) == 40
+
+    def test_only_future_instance_returns_none(self):
+        # Nothing due yet: the caller logs the work as done today instead.
+        instances = [
+            {"id": 50, "chore_id": 4, "status": "pending", "assigned_to": "person.mira", "due_date": "2026-06-08"},
+        ]
+        assert services.find_open_instance(4, "person.mira", instances, TODAY) is None
+
+    def test_today_assigned_beats_yesterday_unassigned(self):
+        # The date filter keeps today's instance, so the assigned-today preference
+        # still applies over yesterday's unassigned one.
+        instances = [
+            {"id": 60, "chore_id": 6, "status": "overdue", "assigned_to": None, "due_date": "2026-05-31"},
+            {"id": 61, "chore_id": 6, "status": "pending", "assigned_to": "person.mira", "due_date": "2026-06-01"},
+        ]
+        assert services.find_open_instance(6, "person.mira", instances, TODAY) == 61
 
 
 def test_unknown_chore_message_lists_real_names():

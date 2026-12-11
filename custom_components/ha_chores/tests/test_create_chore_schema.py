@@ -68,7 +68,16 @@ class TestCreateChoreSchemaEnums:
         for mode in ("manual", "rotation", "claim"):
             assert services._CREATE_CHORE_SCHEMA({"name": "x", "assignment_mode": mode})["assignment_mode"] == mode
 
+    def test_upper_case_category_is_lowered(self):
+        assert services._CREATE_CHORE_SCHEMA({"name": "x", "category": "Cleaning"})["category"] == "cleaning"
+
+    def test_unknown_category_raises(self):
+        assert "gardening-ish" not in services._VALID_CATEGORIES
+        with pytest.raises(vol.Invalid):
+            services._CREATE_CHORE_SCHEMA({"name": "x", "category": "gardening-ish"})
+
     def test_defaults_are_unchanged(self):
         validated = services._CREATE_CHORE_SCHEMA({"name": "x"})
         assert validated["difficulty"] == "medium"
         assert validated["assignment_mode"] == "manual"
+        assert validated["category"] == "other"
