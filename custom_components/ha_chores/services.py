@@ -337,9 +337,13 @@ def async_register_services(hass: HomeAssistant) -> None:
                 "/api/assignments/",
                 {"status": "pending,claimed,overdue", "person": person},
             )
-            instance_id = find_open_instance(
-                chore_id, person, instances, dt_util.now().date()
-            )
+            # A follow-up (empty the machine after laundry) is created due
+            # tomorrow but can be done right away; the add-on's /today list
+            # counts it as today's, so look one day further for those.
+            cutoff = dt_util.now().date()
+            if any(c.get("followup_chore_id") == chore_id for c in chores):
+                cutoff += timedelta(days=1)
+            instance_id = find_open_instance(chore_id, person, instances, cutoff)
             created_here = instance_id is None
             if created_here:
                 # Nothing was scheduled: log it as done today, the way the
