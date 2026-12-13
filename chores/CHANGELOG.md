@@ -1,3 +1,7 @@
+## 0.8.26
+
+- Pausing a chore takes its open and overdue to-dos off Today, out of Home Assistant and out of the reminders. Before, they stayed and went overdue one by one. Chores paused earlier are cleaned up when the add-on starts. Done and skipped ones stay, so points and history are unchanged
+
 ## 0.8.25
 
 - The Reset progress warning now says that tokens, shop items and power-ups are removed too
