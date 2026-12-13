@@ -80,6 +80,47 @@ class TestChores:
         assert client.get(f"/api/chores/{cid}").status_code == 200
         assert client.get("/api/gamification/leaderboard").json()["entries"][0]["xp_month"] == 50
 
+    def test_deactivate_chore_clears_its_open_instances(self, client, tmp_db):
+        """WRE-733: a switched-off chore leaves Today and the open list HA polls."""
+        cid = client.post("/api/chores/", json={"name": "Water plants", "recurrence": "daily"}).json()["id"]
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'overdue')",
+            (cid, yesterday),
+        )
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status, completed_by, completed_at, xp_awarded) "
+            "VALUES (?, ?, 'completed', 'person.a', ?, 10)",
+            (cid, yesterday, f"{yesterday} 10:00:00"),
+        )
+        tmp_db.commit()
+        assert any(i["chore_id"] == cid for i in client.get("/api/assignments/today").json())
+
+        resp = client.put(f"/api/chores/{cid}", json={"active": False})
+        assert resp.status_code == 200 and resp.json()["active"] is False
+
+        assert [i for i in client.get("/api/assignments/today").json() if i["chore_id"] == cid] == []
+        open_ = client.get("/api/assignments/", params={"status": "pending,claimed,overdue"}).json()
+        assert [i for i in open_ if i["chore_id"] == cid] == []
+        statuses = [r[0] for r in tmp_db.execute(
+            "SELECT status FROM chore_instances WHERE chore_id = ?", (cid,)).fetchall()]
+        assert statuses == ["completed"]
+
+    def test_startup_clears_open_instances_of_inactive_chores(self, tmp_db):
+        """WRE-733: chores switched off before the fix lose their open instances on start."""
+        tmp_db.execute("INSERT INTO chores (name, active) VALUES ('Old', 0)")
+        cid = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        tmp_db.execute("INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'overdue')", (cid, yesterday))
+        tmp_db.execute("INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'completed')", (cid, yesterday))
+        tmp_db.commit()
+
+        from main import app
+        with TestClient(app):
+            statuses = [r[0] for r in tmp_db.execute(
+                "SELECT status FROM chore_instances WHERE chore_id = ?", (cid,)).fetchall()]
+        assert statuses == ["completed"]
+
     def test_get_nonexistent_chore(self, client):
         resp = client.get("/api/chores/99999")
         assert resp.status_code == 404
