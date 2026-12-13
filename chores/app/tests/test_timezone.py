@@ -88,3 +88,28 @@ class TestResolveTimezone:
 
         result = asyncio.run(main.resolve_timezone(env={}, options_path=str(path)))
         assert result == "Europe/Berlin"
+    def test_mistyped_option_falls_back_to_tz(self, tmp_path, monkeypatch, caplog):
+        """WRE-706: a typo in the option must not beat the Supervisor's TZ."""
+        async def _no_ha():
+            raise AssertionError("should not reach get_ha_timezone")
+        monkeypatch.setattr(main, "get_ha_timezone", _no_ha)
+
+        options_path = _write_options(tmp_path, {"timezone": "Europe/helsinki"})
+        env = {"TZ": "Europe/Helsinki"}
+
+        with caplog.at_level("WARNING"):
+            result = asyncio.run(
+                main.resolve_timezone(env=env, options_path=options_path)
+            )
+        assert result == "Europe/Helsinki"
+        assert "Europe/helsinki" in caplog.text
+
+    def test_mistyped_option_no_tz_uses_ha(self, tmp_path, monkeypatch):
+        async def _ha_tz():
+            return "Europe/Berlin"
+        monkeypatch.setattr(main, "get_ha_timezone", _ha_tz)
+
+        options_path = _write_options(tmp_path, {"timezone": "Not/AZone"})
+
+        result = asyncio.run(main.resolve_timezone(env={}, options_path=options_path))
+        assert result == "Europe/Berlin"
