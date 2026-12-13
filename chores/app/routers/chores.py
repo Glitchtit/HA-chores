@@ -94,6 +94,15 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
     # Revalidate revocable badges since active chore count may have changed
     if "active" in (body.model_dump(exclude_unset=True)):
         validate_and_revoke_badges()
+        if not body.active:
+            # A switched-off chore leaves Today, HA and the reminders: drop its
+            # open instances. Completed/skipped rows stay for XP and history.
+            conn.execute(
+                "DELETE FROM chore_instances WHERE chore_id = ? "
+                "AND status IN ('pending', 'claimed', 'overdue')",
+                (chore_id,),
+            )
+            conn.commit()
 
     # If assignment mode or rotation order changed, delete pending instances so
     # the scheduler recreates them with correct rotation assignments.

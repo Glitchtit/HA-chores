@@ -320,6 +320,13 @@ async def lifespan(app: FastAPI):
 
     # Generate initial instances
     try:
+        # Chores switched off before 0.8.26 kept their open instances (WRE-733).
+        conn = database.get_connection()
+        conn.execute(
+            "DELETE FROM chore_instances WHERE status IN ('pending', 'claimed', 'overdue') "
+            "AND chore_id IN (SELECT id FROM chores WHERE active = 0)"
+        )
+        conn.commit()
         created = generate_instances(days_ahead=7)
         count, _ = mark_overdue()
         logger.info("Generated %d initial chore instances, marked %d overdue", created, count)
