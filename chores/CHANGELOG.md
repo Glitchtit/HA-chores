@@ -1,3 +1,9 @@
+## 0.8.25
+
+- The Reset progress warning now says that tokens, shop items and power-ups are removed too
+- A mistyped `timezone` option (such as `Europe/helsinki`) is ignored with a warning in the log, instead of silently switching the add-on to UTC
+- Integration 0.5.24: saying you did a follow-up chore, such as emptying the washing machine after laundry, ticks off the one that is due tomorrow instead of logging a second one and leaving it open
+
 ## 0.8.24
 
 - The add-on's `timezone` option now takes effect. Before, the timezone Home Assistant's Supervisor gives every add-on always won, so the option was ignored
