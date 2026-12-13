@@ -261,6 +261,76 @@ def test_complete_logs_a_chore_nothing_was_scheduled_for(monkeypatch):
     assert completed["completed_by"] == "person.thomas"
 
 
+def _complete_with(monkeypatch, chores, instances, spoken):
+    """Run complete_chore on 2026-06-01 against fixed add-on answers; return the posts."""
+    import asyncio
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    handlers = {}
+    hass = SimpleNamespace(
+        services=SimpleNamespace(
+            has_service=lambda domain, service: False,
+            async_register=lambda d, name, handler, **kw: handlers.__setitem__(name, handler),
+        )
+    )
+
+    async def refresh():
+        return None
+
+    answers = {
+        "/api/persons/": [{"entity_id": "person.thomas", "name": "Thomas"}],
+        "/api/chores/": chores,
+        "/api/assignments/": instances,
+    }
+    posts = []
+
+    async def fake_get(coord, path, params=None):
+        return answers[path]
+
+    async def fake_post(coord, path, payload):
+        posts.append((path, payload))
+        return {"id": 77}
+
+    monkeypatch.setattr(
+        services, "_coordinators",
+        lambda hass: [SimpleNamespace(async_request_refresh=refresh)],
+    )
+    monkeypatch.setattr(services, "_get", fake_get)
+    monkeypatch.setattr(services, "_post", fake_post)
+    monkeypatch.setattr(services.dt_util, "now", lambda: datetime(2026, 6, 1, 18, 0))
+
+    services.async_register_services(hass)
+    call = SimpleNamespace(data={"chore": spoken, "completed_by": "Thomas"})
+    asyncio.run(handlers["complete_chore"](call))
+    return posts
+
+
+def test_complete_ticks_off_tomorrows_followup(monkeypatch):
+    """"I emptied the machine": the follow-up laundry spawned is due tomorrow,
+    but /today shows it now, so that instance is the one completed."""
+    chores = [
+        {"id": 5, "name": "Laundry (clothes)", "followup_chore_id": 29},
+        {"id": 29, "name": "Empty washing machine", "followup_chore_id": None},
+    ]
+    instances = [
+        {"id": 90, "chore_id": 29, "status": "pending", "assigned_to": "person.thomas", "due_date": "2026-06-02"},
+    ]
+    posts = _complete_with(monkeypatch, chores, instances, "empty washing machine")
+    assert posts == [("/api/assignments/90/complete", posts[0][1])]
+
+
+def test_complete_ignores_tomorrows_ordinary_chore(monkeypatch):
+    """Not a follow-up: tomorrow's instance stays, today's work is logged anew."""
+    chores = [{"id": 46, "name": "Vacuum a bit", "followup_chore_id": None}]
+    instances = [
+        {"id": 91, "chore_id": 46, "status": "pending", "assigned_to": "person.thomas", "due_date": "2026-06-02"},
+    ]
+    posts = _complete_with(monkeypatch, chores, instances, "vacuum a bit")
+    assert [path for path, _ in posts] == ["/api/assignments/", "/api/assignments/77/complete"]
+    assert posts[0][1]["due_date"] == "2026-06-01"
+
+
 def test_complete_with_chores_not_set_up_is_an_error_not_a_silent_success(monkeypatch):
     import asyncio
     from types import SimpleNamespace

@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 from contextlib import asynccontextmanager
+from zoneinfo import ZoneInfo
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -259,10 +260,17 @@ async def resolve_timezone(env=os.environ, options_path=None) -> str | None:
     try:
         with open(options_path) as f:
             tz = (json.load(f).get("timezone") or "").strip()
-        if tz:
-            return tz
     except Exception:
-        pass
+        tz = ""
+    if tz:
+        try:
+            ZoneInfo(tz)
+            return tz
+        except Exception:
+            logger.warning(
+                "Ignoring timezone option %r: not a known timezone "
+                "(names are case-sensitive, e.g. Europe/Helsinki)", tz
+            )
     tz = env.get("TZ")
     if tz:
         return tz
