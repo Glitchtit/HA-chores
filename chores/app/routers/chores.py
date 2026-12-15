@@ -104,12 +104,16 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
             )
             conn.commit()
 
-    # If assignment mode or rotation order changed, delete pending instances so
-    # the scheduler recreates them with correct rotation assignments.
+    # If assignment mode, rotation order or recurrence changed, delete pending
+    # instances so the scheduler recreates them with the correct schedule.
     sent_fields = set(body.model_dump(exclude_unset=True).keys())
     mode_changed = (
         "assignment_mode" in sent_fields
         and body.assignment_mode != existing["assignment_mode"]
+    )
+    recurrence_changed = (
+        "recurrence" in sent_fields
+        and body.recurrence != existing["recurrence"]
     )
     rotation_changed = False
     if "rotation_order" in sent_fields:
@@ -119,7 +123,7 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
         except (json.JSONDecodeError, TypeError):
             stored_rotation = []
         rotation_changed = sent_rotation != stored_rotation
-    if mode_changed or rotation_changed:
+    if mode_changed or rotation_changed or recurrence_changed:
         conn.execute(
             "DELETE FROM chore_instances WHERE chore_id = ? AND status = 'pending'",
             (chore_id,),
