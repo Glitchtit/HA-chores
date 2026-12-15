@@ -213,6 +213,38 @@ class TestAssignments:
         assert resp.json()["status"] == "claimed"
         assert resp.json()["assigned_to"] == "person.test"
 
+    def test_claim_overdue_stays_overdue_no_realert(self, client, tmp_db):
+        """Claiming an overdue instance keeps it overdue and does not re-alert the claimer."""
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.test', 'Test')")
+        tmp_db.commit()
+
+        chore = client.post("/api/chores/", json={"name": "Claimable", "assignment_mode": "claim"}).json()
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'overdue')",
+            (chore["id"], yesterday),
+        )
+        tmp_db.commit()
+        instance_id = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        resp = client.post(f"/api/assignments/{instance_id}/claim", json={
+            "person_id": "person.test",
+        })
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "overdue"
+        assert resp.json()["assigned_to"] == "person.test"
+
+        # Next scheduler tick: the claimer must not get an "overdue" push again.
+        from scheduler import mark_overdue
+        count, targets = mark_overdue()
+        assert not [t for t in targets if t["person"] == "person.test" or t["chore_name"] == "Claimable"]
+
+        row = tmp_db.execute(
+            "SELECT status, assigned_to FROM chore_instances WHERE id = ?", (instance_id,)
+        ).fetchone()
+        assert row["status"] == "overdue"
+        assert row["assigned_to"] == "person.test"
+
 
 class TestGamification:
     def test_leaderboard(self, client, tmp_db):
