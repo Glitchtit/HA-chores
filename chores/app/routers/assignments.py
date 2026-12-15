@@ -133,7 +133,7 @@ async def claim_instance(instance_id: int, body: InstanceClaim):
 
     conn.execute(
         """UPDATE chore_instances
-           SET assigned_to = ?, status = 'claimed',
+           SET assigned_to = ?, status = CASE WHEN status = 'overdue' THEN 'overdue' ELSE 'claimed' END,
                created_by = COALESCE(created_by, ?)
            WHERE id = ?""",
         (body.person_id, body.person_id, instance_id),

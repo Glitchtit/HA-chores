@@ -61,6 +61,48 @@ _last_person_sync_hour: int = -1  # tracks last hour persons were re-synced
 _is_startup: bool = True  # suppress notifications on first scheduler run
 
 
+def _load_sent_markers(today_str: str) -> None:
+    """Refill the daily sets from a stored ``notif_sent`` row, if it belongs to today.
+
+    Called on day rollover so a restart (or midnight) does not re-send
+    reminders that were already sent earlier the same day.
+    """
+    try:
+        row = database.get_connection().execute(
+            "SELECT value FROM config WHERE key = 'notif_sent'"
+        ).fetchone()
+        if not row:
+            return
+        data = json.loads(row["value"])
+        if data.get("day") != today_str:
+            return
+        _reminder_sent_today.update(data.get("reminder", []))
+        _streak_warned_today.update(data.get("streak", []))
+        _streak_final_warned_today.update(data.get("final", []))
+        _weekly_sent_today.update(data.get("weekly", []))
+    except Exception as e:
+        logger.warning("Could not load sent markers: %s", e)
+
+
+def _save_sent_markers(today_str: str) -> None:
+    """Persist the daily sets so a restart does not re-send today's reminders."""
+    try:
+        conn = database.get_connection()
+        conn.execute(
+            "INSERT OR REPLACE INTO config (key, value) VALUES ('notif_sent', ?)",
+            (json.dumps({
+                "day": today_str,
+                "reminder": sorted(_reminder_sent_today),
+                "streak": sorted(_streak_warned_today),
+                "final": sorted(_streak_final_warned_today),
+                "weekly": sorted(_weekly_sent_today),
+            }),),
+        )
+        conn.commit()
+    except Exception as e:
+        logger.warning("Could not save sent markers: %s", e)
+
+
 async def _scheduler_loop():
     """Periodically generate instances, mark overdue, send notifications."""
     global _current_day, _reminder_sent_today, _streak_warned_today, _streak_final_warned_today, _weekly_sent_today, _last_person_sync_hour, _is_startup
@@ -98,6 +140,7 @@ async def _scheduler_loop():
                 _streak_warned_today.clear()
                 _streak_final_warned_today.clear()
                 _weekly_sent_today.clear()
+                _load_sent_markers(today_str)
                 from gamification import decay_streaks, expire_old_powerups
                 try:
                     decayed = decay_streaks()
@@ -146,6 +189,8 @@ async def _scheduler_loop():
             conn = get_connection()
             all_persons = conn.execute("SELECT entity_id FROM persons").fetchall()
 
+            _sets_before = (len(_reminder_sent_today), len(_streak_warned_today),
+                            len(_streak_final_warned_today), len(_weekly_sent_today))
             if not _is_startup:
                 # ── Chore reminders — per-person timing ──
                 for person_row in all_persons:
@@ -240,6 +285,12 @@ async def _scheduler_loop():
                             await notify_weekly_summary(p_id, s["completed"], s["total"], s["xp_earned"], s["leader_name"], s["leader_xp"])
                         except Exception as e:
                             logger.error("Weekly summary failed for %s: %s", p_id, e)
+
+                # Persist only when something new was sent this pass, so an idle
+                # loop does not write to the database every 15 minutes.
+                if (len(_reminder_sent_today), len(_streak_warned_today),
+                        len(_streak_final_warned_today), len(_weekly_sent_today)) != _sets_before:
+                    _save_sent_markers(today_str)
 
             _is_startup = False
 

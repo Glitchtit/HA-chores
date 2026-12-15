@@ -213,6 +213,38 @@ class TestAssignments:
         assert resp.json()["status"] == "claimed"
         assert resp.json()["assigned_to"] == "person.test"
 
+    def test_claim_overdue_stays_overdue_no_realert(self, client, tmp_db):
+        """Claiming an overdue instance keeps it overdue and does not re-alert the claimer."""
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.test', 'Test')")
+        tmp_db.commit()
+
+        chore = client.post("/api/chores/", json={"name": "Claimable", "assignment_mode": "claim"}).json()
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (?, ?, 'overdue')",
+            (chore["id"], yesterday),
+        )
+        tmp_db.commit()
+        instance_id = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        resp = client.post(f"/api/assignments/{instance_id}/claim", json={
+            "person_id": "person.test",
+        })
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "overdue"
+        assert resp.json()["assigned_to"] == "person.test"
+
+        # Next scheduler tick: the claimer must not get an "overdue" push again.
+        from scheduler import mark_overdue
+        count, targets = mark_overdue()
+        assert not [t for t in targets if t["person"] == "person.test" or t["chore_name"] == "Claimable"]
+
+        row = tmp_db.execute(
+            "SELECT status, assigned_to FROM chore_instances WHERE id = ?", (instance_id,)
+        ).fetchone()
+        assert row["status"] == "overdue"
+        assert row["assigned_to"] == "person.test"
+
 
 class TestGamification:
     def test_leaderboard(self, client, tmp_db):
@@ -697,3 +729,34 @@ def test_changing_assignment_mode_clears_pending_instances(client):
     assert r.status_code == 200
     left = client.get("/api/assignments/", params={"status": "pending"}).json()
     assert inst.json()["id"] not in [i["id"] for i in left]
+
+
+def test_changing_recurrence_replaces_pending_instances(client):
+    chore = client.post("/api/chores/", json={"name": "Vacuum", "recurrence": "daily"}).json()
+    import scheduler
+    scheduler.generate_instances(days_ahead=7)
+    r = client.put(f"/api/chores/{chore['id']}", json={
+        "name": "Vacuum", "xp_reward": chore["xp_reward"],
+        "assignment_mode": chore["assignment_mode"], "rotation_order": None,
+        "recurrence": "weekly:sun"})
+    assert r.status_code == 200
+    pending = [i for i in client.get("/api/assignments/", params={"status": "pending"}).json()
+               if i["chore_id"] == chore["id"]]
+    assert pending
+    assert all(date.fromisoformat(i["due_date"]).weekday() == 6 for i in pending)
+
+
+def test_editing_unchanged_form_keeps_hand_assigned_instance(client):
+    chore = client.post("/api/chores/", json={"name": "Clean garage", "recurrence": "daily"}).json()
+    due = (date.today() + timedelta(days=2)).isoformat()
+    inst = client.post("/api/assignments/", json={
+        "chore_id": chore["id"], "due_date": due, "assigned_to": "person.kid"})
+    assert inst.status_code in (200, 201), inst.text
+    # The edit form always sends the full chore, unchanged recurrence included.
+    r = client.put(f"/api/chores/{chore['id']}", json={
+        "name": "Clean garage", "xp_reward": 15,
+        "assignment_mode": chore["assignment_mode"], "rotation_order": None,
+        "recurrence": "daily"})
+    assert r.status_code == 200
+    left = client.get("/api/assignments/", params={"status": "pending"}).json()
+    assert inst.json()["id"] in [i["id"] for i in left]

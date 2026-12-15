@@ -197,7 +197,7 @@ export default function MyChores({ activePerson, persons, addToast }) {
                   {/* Actions */}
                   {ci.status !== 'completed' && ci.status !== 'skipped' && (
                     <div className="flex gap-2 mt-3">
-                      {(!ci.assigned_to || ci.status === 'pending') && ci.assigned_to !== activePerson && (
+                      {!ci.assigned_to && (
                         <button
                           onClick={() => handleClaim(ci.id)}
                           className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-base font-medium transition-colors"

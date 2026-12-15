@@ -335,7 +335,7 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                             ✨ ~{Math.round((ci.chore_xp_reward ?? 0) * activePowerup.multiplier)} XP
                           </span>
                         )}
-                        {ci.chore_assignment_mode === 'claim' && ci.status === 'claimed' && ci.assigned_to !== activePerson && (
+                        {ci.chore_assignment_mode === 'claim' && ['claimed', 'overdue'].includes(ci.status) && ci.assigned_to && ci.assigned_to !== activePerson && (
                           <span className="text-amber-400">· claimed</span>
                         )}
                       </div>
@@ -343,14 +343,14 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                   </div>
                   <div>
                     {ci.status === 'completed' ? null
-                      : ci.chore_assignment_mode === 'claim' && ['pending', 'overdue'].includes(ci.status) && ci.assigned_to !== activePerson ? (
+                      : ci.chore_assignment_mode === 'claim' && ['pending', 'overdue'].includes(ci.status) && !ci.assigned_to ? (
                         <button
                           onClick={() => handleClaim(ci.id)}
                           className="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors"
                         >
                           Claim 🙋
                         </button>
-                      ) : ci.chore_assignment_mode === 'claim' && ci.status === 'claimed' && ci.assigned_to !== activePerson ? (
+                      ) : ci.chore_assignment_mode === 'claim' && ['claimed', 'overdue'].includes(ci.status) && ci.assigned_to && ci.assigned_to !== activePerson ? (
                         <span className="px-3 py-2 text-xs text-gray-500 bg-gray-700 rounded-lg">
                           Claimed
                         </span>
