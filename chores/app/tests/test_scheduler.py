@@ -1,6 +1,6 @@
 """Tests for the scheduler module."""
 
-import sys, os
+import sys, os, json
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -338,6 +338,36 @@ class TestWeeklySummary:
         assert len(summaries) == 1
         assert summaries[0]["completed"] == 1
         assert summaries[0]["xp_earned"] == 10
+
+    def test_total_excludes_upcoming_instances(self, tmp_db):
+        from scheduler import generate_instances, get_weekly_summary_data
+
+        tmp_db.execute(
+            "INSERT INTO persons (entity_id, name) VALUES ('person.alice', 'Alice')"
+        )
+        tmp_db.execute(
+            """INSERT INTO chores (name, recurrence, assignment_mode, rotation_order, active)
+               VALUES ('Dishes', 'daily', 'rotation', ?, 1)""",
+            (json.dumps(["person.alice"]),),
+        )
+        chore_id = tmp_db.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        # Alice completed the chore on each of the last 7 days.
+        for i in range(1, 8):
+            d = (date.today() - timedelta(days=i)).isoformat()
+            tmp_db.execute(
+                """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status, completed_by, completed_at, xp_awarded)
+                   VALUES (?, ?, 'person.alice', 'completed', 'person.alice', ?, 10)""",
+                (chore_id, d, d + "T18:00:00"),
+            )
+        tmp_db.commit()
+
+        generate_instances(days_ahead=7)
+
+        summaries = get_weekly_summary_data()
+        assert len(summaries) == 1
+        assert summaries[0]["completed"] == 7
+        assert summaries[0]["total"] == 7
 
 
 class TestPerfectWeek:
