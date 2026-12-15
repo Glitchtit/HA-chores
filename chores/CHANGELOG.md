@@ -1,3 +1,10 @@
+## 0.8.27
+
+- Changing how often a chore repeats, for example from daily to Sundays, removes the to-dos of the old schedule. Before, they stayed, went overdue and blocked the new schedule
+- Reminders are no longer sent a second time after the add-on restarts or updates
+- The weekly summary counts only the chores that were due that week. Before, it also counted next week's, so doing every chore showed as 7/14
+- Claiming an overdue chore no longer sends you a "Chore Overdue" alert 15 minutes later. The chore stays overdue and shows as claimed, and nobody else sees a Claim button for it
+
 ## 0.8.26
 
 - Pausing a chore takes its open and overdue to-dos off Today, out of Home Assistant and out of the reminders. Before, they stayed and went overdue one by one. Chores paused earlier are cleaned up when the add-on starts. Done and skipped ones stay, so points and history are unchanged
