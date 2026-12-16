@@ -330,7 +330,7 @@ class TestWeeklySummary:
         tmp_db.execute(
             """INSERT INTO chore_instances (chore_id, due_date, completed_by, status, completed_at, xp_awarded)
                VALUES (1, ?, 'person.alice', 'completed', ?, 10)""",
-            (date.today().isoformat(), date.today().isoformat()),
+            ((date.today() - timedelta(days=1)).isoformat(), date.today().isoformat()),
         )
         tmp_db.commit()
 
@@ -338,6 +338,43 @@ class TestWeeklySummary:
         assert len(summaries) == 1
         assert summaries[0]["completed"] == 1
         assert summaries[0]["xp_earned"] == 10
+
+    def test_today_completion_does_not_hide_missed_chore(self, tmp_db):
+        from scheduler import get_weekly_summary_data
+
+        tmp_db.execute(
+            "INSERT INTO persons (entity_id, name) VALUES ('person.a', 'A')"
+        )
+        tmp_db.execute("INSERT INTO chores (id, name) VALUES (1, 'Test')")
+
+        three_days_ago = (date.today() - timedelta(days=3)).isoformat()
+        two_days_ago = (date.today() - timedelta(days=2)).isoformat()
+        today = date.today().isoformat()
+
+        # Completed last week.
+        tmp_db.execute(
+            """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status, completed_by, completed_at)
+               VALUES (1, ?, 'person.a', 'completed', 'person.a', ?)""",
+            (three_days_ago, three_days_ago + " 10:00:00"),
+        )
+        # Missed.
+        tmp_db.execute(
+            """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status)
+               VALUES (1, ?, 'person.a', 'overdue')""",
+            (two_days_ago,),
+        )
+        # Done this morning — must not count as a completion in the summary window.
+        tmp_db.execute(
+            """INSERT INTO chore_instances (chore_id, due_date, assigned_to, status, completed_by, completed_at)
+               VALUES (1, ?, 'person.a', 'completed', 'person.a', ?)""",
+            (today, date.today().isoformat() + " 08:00:00"),
+        )
+        tmp_db.commit()
+
+        summaries = get_weekly_summary_data()
+        assert len(summaries) == 1
+        assert summaries[0]["completed"] == 1
+        assert summaries[0]["total"] == 2
 
     def test_total_excludes_upcoming_instances(self, tmp_db):
         from scheduler import generate_instances, get_weekly_summary_data

@@ -270,8 +270,8 @@ def get_weekly_summary_data() -> list[dict]:
         completed = conn.execute(
             """SELECT COUNT(*) as cnt FROM chore_instances
                WHERE completed_by = ? AND status = 'completed'
-               AND completed_at >= ?""",
-            (p["entity_id"], week_start),
+               AND due_date >= ? AND due_date < ?""",
+            (p["entity_id"], week_start, date.today().isoformat()),
         ).fetchone()["cnt"]
 
         total = conn.execute(
