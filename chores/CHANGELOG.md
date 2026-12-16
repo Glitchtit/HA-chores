@@ -1,3 +1,7 @@
+## 0.8.28
+
+- The weekly summary counts a chore as done only if it was due that week. Before, chores done on Monday morning counted as last week's and could hide a missed one, so the summary said 2/2 with one chore missed
+
 ## 0.8.27
 
 - Changing how often a chore repeats, for example from daily to Sundays, removes the to-dos of the old schedule. Before, they stayed, went overdue and blocked the new schedule
