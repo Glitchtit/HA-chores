@@ -52,7 +52,7 @@ DAY_MAP = {
 }
 
 
-def should_schedule_on(recurrence: str, target_date: date) -> bool:
+def should_schedule_on(recurrence: str, target_date: date, anchor: date | None = None) -> bool:
     """Check if a chore should have an instance on the given date."""
     spec = parse_recurrence(recurrence)
     rtype = spec["type"]
@@ -75,7 +75,12 @@ def should_schedule_on(recurrence: str, target_date: date) -> bool:
         else:
             return iso_week % 2 == 1
     elif rtype == "every":
-        return True  # Interval checking needs a reference point (handled by caller)
+        if anchor is None:
+            return True
+        interval = spec["interval"]
+        if interval < 1:
+            interval = 1
+        return target_date >= anchor and (target_date - anchor).days % interval == 0
     return False
 
 
@@ -136,11 +141,18 @@ def generate_instances(days_ahead: int = 7) -> int:
                 (chore["id"],),
             ).fetchone())
 
+            anchor = None
+            if chore["created_at"]:
+                try:
+                    anchor = date.fromisoformat(str(chore["created_at"])[:10])
+                except ValueError:
+                    anchor = None
+
             for day_offset in range(days_ahead):
                 target = today + timedelta(days=day_offset)
                 target_str = target.isoformat()
 
-                if not should_schedule_on(chore["recurrence"], target):
+                if not should_schedule_on(chore["recurrence"], target, anchor):
                     continue
 
                 # Check if instance already exists for this date

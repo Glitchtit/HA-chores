@@ -51,6 +51,15 @@ class TestShouldScheduleOn:
     def test_none_returns_false(self):
         assert should_schedule_on("", date(2025, 1, 1)) is False
 
+    def test_every_with_anchor_respects_interval(self):
+        anchor = date(2026, 1, 1)
+        assert should_schedule_on("every:2", anchor, anchor) is True
+        assert should_schedule_on("every:2", anchor + timedelta(days=1), anchor) is False
+        assert should_schedule_on("every:2", anchor + timedelta(days=2), anchor) is True
+        assert should_schedule_on("every:2", anchor - timedelta(days=1), anchor) is False
+        # Without an anchor, the old behaviour remains: schedule on every date.
+        assert should_schedule_on("every:2", anchor) is True
+
 
 class TestGetNextAssignee:
     def test_first_assignment(self, tmp_db):
@@ -119,6 +128,30 @@ class TestGenerateInstances:
 
         count = generate_instances(days_ahead=3)
         assert count == 2  # Today already exists
+
+    def test_every_n_days_generates_instances_every_n_days(self, tmp_db):
+        from scheduler import generate_instances
+
+        today = date.today()
+        tmp_db.execute(
+            """INSERT INTO chores (id, name, recurrence, active, created_at)
+               VALUES (1, 'Water plants', 'every:3', 1, ?)""",
+            (f"{today.isoformat()} 08:00:00",),
+        )
+        tmp_db.commit()
+
+        count = generate_instances(days_ahead=7)
+        assert count == 3  # today, today+3, today+6 — not all seven days
+
+        rows = tmp_db.execute(
+            "SELECT due_date FROM chore_instances WHERE chore_id = 1 ORDER BY due_date"
+        ).fetchall()
+        dates = [row["due_date"] for row in rows]
+        assert dates == [
+            today.isoformat(),
+            (today + timedelta(days=3)).isoformat(),
+            (today + timedelta(days=6)).isoformat(),
+        ]
 
     def test_rotation_advances_across_days(self, tmp_db):
         from scheduler import generate_instances

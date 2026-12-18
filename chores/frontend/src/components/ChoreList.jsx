@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import * as api from '../api';
 import { localISODate } from '../utils/date';
+import { recurrenceOptions } from '../utils/recurrence';
 
 const DIFFICULTY_COLORS = {
   easy: 'bg-emerald-600',
@@ -21,19 +22,6 @@ const CATEGORY_META = {
 };
 
 const CATEGORY_ORDER = ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'other'];
-
-const RECURRENCE_OPTIONS = [
-  { value: '', label: 'One-time' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly:mon', label: 'Weekly (Mon)' },
-  { value: 'weekly:mon,wed,fri', label: '3x/week (M/W/F)' },
-  { value: 'weekly:tue,thu,sat', label: '3x/week (T/T/S)' },
-  { value: 'weekly:sat', label: 'Weekly (Sat)' },
-  { value: 'weekly:sun', label: 'Weekly (Sun)' },
-  { value: 'biweekly:even', label: 'Every even week (Friday)' },
-  { value: 'biweekly:odd', label: 'Every odd week (Friday)' },
-  { value: 'monthly:1', label: 'Monthly (1st)' },
-];
 
 export default function ChoreList({ persons, activePerson, addToast, onQuickDone }) {
   const [chores, setChores] = useState([]);
@@ -384,7 +372,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                   onChange={e => setForm(f => ({ ...f, recurrence: e.target.value }))}
                   className="w-full bg-gray-700 rounded px-3 py-2"
                 >
-                  {RECURRENCE_OPTIONS.map(o => (
+                  {recurrenceOptions(form.recurrence).map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>

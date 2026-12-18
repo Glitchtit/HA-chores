@@ -202,7 +202,7 @@ def apply_completion(
     difficulty = row["chore_difficulty"] or "medium"
     powerup_multiplier, consumed_powerup = apply_powerup_to_xp(completed_by, difficulty)
     if powerup_multiplier != 1.0:
-        xp = max(1, int(xp * powerup_multiplier))
+        xp = max(1, int(round(xp * powerup_multiplier, 6)))
 
     now = datetime.now().isoformat()
     conn.execute(

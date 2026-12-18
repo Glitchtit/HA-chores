@@ -31,6 +31,14 @@ class TestXPCalculation:
     def test_minimum_1_xp(self):
         assert calculate_xp(0) >= 1
 
+    def test_float_error_streak_2(self):
+        # 20 * 1.35 = 26.999999... in floats; without rounding int() gave 26
+        assert calculate_xp(20, streak=2, claimed=True) == 27
+
+    def test_float_error_streak_2_early(self):
+        # 5 * 1.5999999999999999 = 7.999999999999999 in floats; without rounding int() gave 7
+        assert calculate_xp(5, streak=2, early=True, claimed=True) == 8
+
 
 class TestLevels:
     def test_level_1_at_zero_xp(self):

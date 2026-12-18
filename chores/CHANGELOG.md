@@ -1,3 +1,9 @@
+## 0.8.29
+
+- A chore set to repeat every few days, such as `every:3`, is scheduled every third day. Before, it was scheduled every day
+- Points no longer come out one short when bonuses add up to a whole number, for example 20 × 1.35 gave 26 instead of 27
+- Editing a chore whose schedule is not in the list, such as every Tuesday, shows it as "Custom: weekly:tue" instead of "One-time", so saving keeps it
+
 ## 0.8.28
 
 - The weekly summary counts a chore as done only if it was due that week. Before, chores done on Monday morning counted as last week's and could hide a missed one, so the summary said 2/2 with one chore missed

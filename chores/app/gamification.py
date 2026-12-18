@@ -57,7 +57,7 @@ def calculate_xp(
     if class_id:
         from classes import class_multiplier  # local import avoids cycles
         multiplier += class_multiplier(class_id, category)
-    return max(1, int(base_xp * multiplier))
+    return max(1, int(round(base_xp * multiplier, 6)))
 
 
 # ── Streak management ────────────────────────────────────────────────────────
