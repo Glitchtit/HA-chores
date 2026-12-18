@@ -66,8 +66,8 @@ class TestClassMultiplier:
 class TestCalculateXP:
     def test_dishwasher_gets_15_percent_on_dishes(self):
         from gamification import calculate_xp
-        # 100 base * (1.0 + 0.15) → int() truncation lands on 114 due to float repr
-        assert calculate_xp(100, category="dishes", class_id="dishwasher") == 114
+        # 100 base * (1.0 + 0.15) = 115; rounding before truncation keeps the exact value
+        assert calculate_xp(100, category="dishes", class_id="dishwasher") == 115
 
     def test_dishwasher_no_bonus_on_laundry(self):
         from gamification import calculate_xp
