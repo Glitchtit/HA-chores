@@ -574,7 +574,7 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}"
                      for m in _recent_chat(conn, person_id, limit=INVENT_CHAT_LINES))
     hobbies = pet_hobbies.hobbies(conn, person_id)
-    wishes = pet_wishes.open_wishes(conn)
+    wishes = pet_wishes.known_wishes(conn)
     ask = [
         f"It is {today}, you are asleep and dreaming about what you would like to do.",
         f"Latest chats:\n{chat or 'none'}",
@@ -841,13 +841,13 @@ async def _grow_wishes(conn: sqlite3.Connection) -> None:
     """Wishes come true, expire, get ready, and leave the house when their day is over."""
     pet_wishes.sync_shipped(conn, pet_wishes.SHIPPED_PATH)
     pet_wishes.expire(conn)
-    if pet_hobbies.growth_mode() != "hobbies_and_wishes":
+    token = pets.option("github_token")
+    # without a token nothing can leave the house, so nothing gets ready to
+    if pet_hobbies.growth_mode() != "hobbies_and_wishes" or not token:
         return
     pet_wishes.make_ready(conn)
-    token = pets.option("github_token")
-    if token:
-        for wish in pet_wishes.due(conn):
-            await pet_wishes.file_wish(conn, wish, token)
+    for wish in pet_wishes.due(conn)[:1]:  # one a tick, even after a long outage
+        await pet_wishes.file_wish(conn, wish, token)
 
 
 async def life_loop() -> None:

@@ -151,3 +151,14 @@ def test_situation_lists_hobbies_and_wishes(ai, tmp_db):
     asyncio.run(pet_brain.think(tmp_db, ALICE, NOON))
     assert "Your hobbies: painting." in ai.prompt
     assert "You wish: draw on the window." in ai.prompt
+
+
+def test_invent_can_match_a_wish_already_sent(ai, tmp_db):
+    _grown(tmp_db, ALICE)
+    wish = pw.add_wish(tmp_db, BOB, "draw on the window", True, None)
+    tmp_db.execute("UPDATE pet_wishes SET status = 'filed' WHERE id = ?", (wish,))
+    tmp_db.commit()
+    ai.answer = {"kind": "wish", "wish": "paint the glass", "buildable": True, "same_as": wish}
+    asyncio.run(pet_brain.invent(tmp_db, ALICE, TODAY))
+    assert f"{wish}: draw on the window" in ai.prompt
+    assert tmp_db.execute("SELECT COUNT(*), MAX(count) FROM pet_wishes").fetchone()[:] == (1, 2)

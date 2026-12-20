@@ -1,0 +1,23 @@
+name: Pet fence
+
+# pull_request_target: the fence comes from main, so a pull request can't change or
+# skip it. It never runs code from the pull request, only diffs its files.
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  fence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Fetch the pull request (not run, only diffed)
+        run: git fetch -q origin "+refs/pull/${{ github.event.pull_request.number }}/head:pr-head"
+      - name: Only pet files changed
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: .github/scripts/pet-fence.sh "${{ github.event.pull_request.base.sha }}" pr-head "$BRANCH"

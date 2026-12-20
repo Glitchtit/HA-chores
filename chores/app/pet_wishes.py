@@ -56,9 +56,12 @@ def _replace_words(text: str, names: list[str], by: str) -> str:
 
 def scrub(conn: sqlite3.Connection, text: str) -> str:
     """The wish without people's names, pet names or links."""
-    people = [r[0] for r in conn.execute("SELECT name FROM persons")]
-    pet_names = [r[0] for r in conn.execute("SELECT pet_name FROM pet_states")]
-    text = _LINK.sub("", str(text or ""))
+    # every part of a full name ("Anniina Virtanen") counts on its own
+    people = [w for r in conn.execute("SELECT name FROM persons") for w in re.findall(r"\w+", r[0] or "")]
+    pet_names = [w for r in conn.execute("SELECT pet_name FROM pet_states")
+                 for w in re.findall(r"\w+", r[0] or "")]
+    # no links, and no @mentions or #references that would ping people on GitHub
+    text = _LINK.sub("", str(text or "")).replace("@", "").replace("#", "")
     text = _replace_words(_replace_words(text, pet_names, "a pet"), people, "someone")
     return re.sub(r"\s+", " ", text).strip()[:WISH_CHARS]
 
@@ -80,7 +83,7 @@ def add_wish(conn: sqlite3.Connection, person_id: str, text: str, buildable: boo
              same_as: int | None) -> int:
     """Wish for something; same_as is an open wish that means the same. Returns the wish id."""
     if same_as:
-        row = conn.execute("SELECT * FROM pet_wishes WHERE id = ? AND status IN ('open', 'dream')",
+        row = conn.execute("SELECT * FROM pet_wishes WHERE id = ? AND status != 'dropped'",
                            (same_as,)).fetchone()
         if row:
             pets = json.loads(row["pets"])
@@ -108,6 +111,20 @@ def open_wishes(conn: sqlite3.Connection, person_id: str | None = None) -> list[
     return sorted(wishes, key=lambda w: -w["pressure"])
 
 
+def known_wishes(conn: sqlite3.Connection) -> list[dict]:
+    """Every wish a new one could be the same as: still wished, on its way, or come true."""
+    return [_wish(r) for r in conn.execute(
+        "SELECT * FROM pet_wishes WHERE status != 'dropped' ORDER BY id")]
+
+
+def _journal_all(conn: sqlite3.Connection, pets: list[str], text: str, emoji: str) -> None:
+    """A journal line for each wishing pet whose person is still in the house."""
+    here = {r[0] for r in conn.execute("SELECT entity_id FROM persons")}
+    for person_id in pets:
+        if person_id in here:
+            pet_world.write_journal(conn, person_id, "wish", text, emoji)
+
+
 def make_ready(conn: sqlite3.Connection) -> int | None:
     """Once a week: the strongest buildable wish gets ready to be sent."""
     recent = conn.execute("SELECT 1 FROM pet_wishes WHERE ready_at > datetime('now', ?)",
@@ -120,8 +137,7 @@ def make_ready(conn: sqlite3.Connection) -> int | None:
     wish = wishes[0]
     conn.execute("UPDATE pet_wishes SET status = 'ready', ready_at = CURRENT_TIMESTAMP WHERE id = ?",
                  (wish["id"],))
-    for person_id in wish["pets"]:
-        pet_world.write_journal(conn, person_id, "wish", f"I made a wish: {wish['text']}", "🌠")
+    _journal_all(conn, wish["pets"], f"I made a wish: {wish['text']}", "🌠")
     conn.commit()
     return wish["id"]
 
@@ -151,8 +167,7 @@ def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
     for row in conn.execute("SELECT * FROM pet_wishes WHERE status = 'filed'").fetchall():
         if row["id"] in shipped:
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
-            for person_id in json.loads(row["pets"]):
-                pet_world.write_journal(conn, person_id, "wish", f"My wish came true: {row['text']}", "✨")
+            _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
     conn.commit()
 
 

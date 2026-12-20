@@ -304,7 +304,8 @@ const VETO_MS = 24 * 3600 * 1000;
 function wishStatus(wish) {
   if (wish.status === 'ready') {
     const left = new Date(`${wish.ready_at.replace(' ', 'T')}Z`).getTime() + VETO_MS - Date.now();
-    return `Sending in ${Math.max(1, Math.ceil(left / 3600_000))} h`;
+    // past its day and still here: no token, or wishes were switched off
+    return left > 0 ? `Sending in ${Math.ceil(left / 3600_000)} h` : 'Waiting to be sent';
   }
   return {
     open: `Wished by ${wish.pets} ${wish.pets === 1 ? 'pet' : 'pets'}`,

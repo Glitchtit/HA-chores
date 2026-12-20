@@ -257,3 +257,52 @@ def test_journal_page_has_wishes(client, github, tmp_db):
 def test_scrub_leaves_one_letter_names(tmp_db):
     _seed_person(tmp_db, ALICE, "A")
     assert pw.scrub(tmp_db, "I wish I could draw a picture") == "I wish I could draw a picture"
+
+
+# ── Fixes from the final review ──────────────────────────────────────────────
+
+def test_scrub_removes_each_part_of_a_full_name_and_mentions(tmp_db):
+    _seed_person(tmp_db, ALICE, "Anniina Virtanen")
+    assert pw.scrub(tmp_db, "paint like Anniina, ask mum Virtanen, ping @octocat about #12") == \
+        "paint like someone, ask mum someone, ping octocat about 12"
+
+
+def test_no_token_no_wish_gets_ready(github, tmp_db, tmp_path):
+    (tmp_path / "options.json").write_text(json.dumps({"ai_url": "http://ai.test/v1/"}))
+    wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
+    _set(tmp_db, wish, count=3)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert _status(tmp_db, wish) == "open"
+
+
+def test_one_wish_filed_per_tick(github, tmp_db):
+    first, second = _due_wish(tmp_db, "draw"), _due_wish(tmp_db, "sing")
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert [_status(tmp_db, first), _status(tmp_db, second)] == ["filed", "ready"]
+    assert len(github.sent) == 1
+
+
+def test_wishing_again_for_a_sent_wish_adds_to_it(tmp_db):
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
+    _set(tmp_db, wish, status="'filed'")
+    assert [w["id"] for w in pw.known_wishes(tmp_db)] == [wish]
+    assert pw.add_wish(tmp_db, BOB, "paint", True, wish) == wish
+    row = tmp_db.execute("SELECT status, count FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
+    assert tuple(row) == ("filed", 2)
+    _set(tmp_db, wish, status="'dropped'")
+    assert pw.add_wish(tmp_db, BOB, "paint", True, wish) != wish  # a stopped wish is not revived
+
+
+def test_a_removed_person_does_not_break_wishes(tmp_db, tmp_path):
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
+    pw.add_wish(tmp_db, BOB, "draw", True, wish)
+    tmp_db.execute("DELETE FROM persons WHERE entity_id = ?", (BOB,))
+    tmp_db.commit()
+    assert pw.make_ready(tmp_db) == wish
+    _set(tmp_db, wish, status="'filed'")
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped": [wish]}))
+    pw.sync_shipped(tmp_db, shipped)
+    assert _status(tmp_db, wish) == "shipped"
