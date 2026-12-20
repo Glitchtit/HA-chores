@@ -34,11 +34,15 @@
   "options": {
     "debug": false,
     "timezone": "",
-    "ai_url": ""
+    "ai_url": "",
+    "pet_growth": "hobbies_and_wishes",
+    "github_token": ""
   },
   "schema": {
     "debug": "bool?",
     "timezone": "str?",
-    "ai_url": "str?"
+    "ai_url": "str?",
+    "pet_growth": "list(off|hobbies|hobbies_and_wishes)?",
+    "github_token": "password?"
   }
 }

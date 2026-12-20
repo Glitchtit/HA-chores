@@ -18,6 +18,8 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
+import pet_hobbies
+import pet_wishes
 import pet_world
 import pets
 from database import get_connection
@@ -48,6 +50,7 @@ NEW_PLACE_CHANCE = 0.6      # rather somewhere new than somewhere known
 # Two pets talking to each other: at most once a day for each
 TALK_CHANCE = 0.05
 JOURNAL_IN_PROMPT = 5
+INVENT_CHAT_LINES = 30
 
 # How a pet speaks at each life stage
 STAGE_VOICES = {
@@ -319,6 +322,12 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     if any(not t["learned"] for t in known):
         lines.append("Tricks you are learning: " + ", ".join(
             f"{t['label']} ({t['progress']} of {t['needed']} practices)" for t in known if not t["learned"]) + ".")
+    hobbies = pet_hobbies.hobbies(conn, person_id)
+    if hobbies:
+        lines.append("Your hobbies: " + ", ".join(h["name"].lower() for h in hobbies) + ".")
+    wishes = pet_wishes.open_wishes(conn, person_id)[:3]
+    if wishes:
+        lines.append("You wish: " + "; ".join(w["text"] for w in wishes) + ".")
     things = pet_world.keepsakes(conn, person_id)[:5]
     if things:
         lines.append("Keepsakes on your shelf: " + ", ".join(k["name"] for k in things) + ".")
@@ -344,15 +353,15 @@ _REMEMBER_RULE = (
 )
 
 
-def _recent_chat(conn: sqlite3.Connection, person_id: str,
-                 with_person: str | None = None) -> list[sqlite3.Row]:
+def _recent_chat(conn: sqlite3.Connection, person_id: str, with_person: str | None = None,
+                 limit: int = CHAT_HISTORY) -> list[sqlite3.Row]:
     """The pet's latest lines with everyone, or with one person only."""
     rows = conn.execute(
         """SELECT m.sender, m.text, p.name FROM pet_messages m
            LEFT JOIN persons p ON p.entity_id = m.sender
            WHERE m.person_id = ? AND (? IS NULL OR m.with_person = ?)
            ORDER BY m.id DESC LIMIT ?""",
-        (person_id, with_person, with_person, CHAT_HISTORY),
+        (person_id, with_person, with_person, limit),
     ).fetchall()
     return rows[::-1]
 
@@ -543,6 +552,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         if isinstance(memory_id, int) and memory_id in minor:
             conn.execute("DELETE FROM pet_memories WHERE id = ?", (memory_id,))
     conn.commit()
+    pet_hobbies.fade(conn, person_id)
 
 
 def _days(conn: sqlite3.Connection, person_id: str) -> str:
@@ -550,6 +560,71 @@ def _days(conn: sqlite3.Connection, person_id: str) -> str:
         f"- {d['created_at'][:10]}: {d['text']}"
         for d in pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     )
+
+
+# ── Growing on its own: hobbies and wishes ────────────────────────────────────
+
+async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
+    """At night: maybe take up a hobby that grew out of the chats and days, or
+    wish for something the pet's moves can't do yet (pet_wishes.py)."""
+    # Marked first, so a night that fails is skipped instead of retried for hours.
+    conn.execute("UPDATE pet_minds SET invented_on = ? WHERE person_id = ?", (today, person_id))
+    conn.commit()
+    wishing = pet_hobbies.growth_mode() == "hobbies_and_wishes"
+    chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}"
+                     for m in _recent_chat(conn, person_id, limit=INVENT_CHAT_LINES))
+    hobbies = pet_hobbies.hobbies(conn, person_id)
+    wishes = pet_wishes.open_wishes(conn)
+    ask = [
+        f"It is {today}, you are asleep and dreaming about what you would like to do.",
+        f"Latest chats:\n{chat or 'none'}",
+        f"Your recent days:\n{_days(conn, person_id) or 'nothing much'}",
+        "Your hobbies: " + (", ".join(f"{h['name']} ({' then '.join(h['moves'])} at the {h['place']})"
+                                      for h in hobbies) or "none yet"),
+        "In the house you can move like this: " + ", ".join(pet_hobbies.MOVES)
+        + ". Places in the house: " + ", ".join(pet_hobbies.PLACES) + ".",
+        "kind: hobby only if something you lived through or talked about sparked a new pastime"
+        " you can do with those moves, different from your hobbies; else nothing. Most nights"
+        " it is nothing.",
+        "hobby: name (one to three words, like 'painting' or 'cloud spotting'), emoji (one),"
+        " place (where in the house), moves (one to four, in order), line (what you say when"
+        " you do it, as 'I', under 15 words). Family-friendly; never name a person.",
+    ]
+    kinds = ["hobby", "nothing"]
+    if wishing:
+        kinds = ["hobby", "wish", "nothing"]
+        ask += [
+            "kind: wish instead, when you long to do something those moves can't express.",
+            "wish: what you would do and why it would make you happy, as 'I wish I could ...',"
+            " under 60 words. Never name or quote a person.",
+            "buildable: false when it needs new pictures of you, or anything about chores,"
+            " points or phone messages; true when it is something new you could do or keep.",
+            "same_as: the number of one of these wishes if yours means the same, else 0.\n"
+            + ("\n".join(f"{w['id']}: {w['text']}" for w in wishes) or "(no wishes yet)"),
+        ]
+    answer = await _ask(
+        [{"role": "system", "content": _persona(conn, person_id)},
+         {"role": "user", "content": "\n\n".join(ask)}],
+        {"kind": {"type": "string", "enum": kinds},
+         "hobby": {"type": "object", "properties": {
+             "name": _STR, "emoji": _STR, "place": {"type": "string", "enum": pet_hobbies.PLACES},
+             "moves": {"type": "array", "minItems": 1, "maxItems": pet_hobbies.MAX_MOVES,
+                       "items": {"type": "string", "enum": pet_hobbies.MOVES}},
+             "line": _STR}},
+         **({"wish": _STR, "buildable": {"type": "boolean"}, "same_as": {"type": "integer"}}
+            if wishing else {})},
+        reason=True,
+    )
+    if answer.get("kind") == "hobby":
+        hobby = pet_hobbies.check_hobby(answer.get("hobby"), pet_hobbies.household_names(conn))
+        if hobby:
+            pet_hobbies.add_hobby(conn, person_id, hobby, "chat", pet_hobbies.START_STRENGTH)
+    elif answer.get("kind") == "wish" and wishing:
+        text = _text(answer.get("wish"), pet_wishes.WISH_CHARS)
+        if text:
+            same = answer.get("same_as")
+            pet_wishes.add_wish(conn, person_id, text, bool(answer.get("buildable")),
+                                same if isinstance(same, int) and same > 0 else None)
 
 
 # ── Growing up, exploring, meeting the others ─────────────────────────────────
@@ -651,6 +726,18 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
 
     closeness = pet_world.friends(conn, a).get(b, 0)
     before = pet_world.last_talk(conn, a, b)
+    # Hobbies one could pass on to the other
+    teachable = {}
+    for n, teller, learner in (("1", a, b), ("2", b, a)):
+        known = {h["id"] for h in pet_hobbies.hobbies(conn, learner)}
+        ids = [h["id"] for h in pet_hobbies.hobbies(conn, teller) if h["id"] not in known]
+        if ids:
+            teachable[n] = (teller, learner, ids)
+    teach_rules = [
+        f"taught_{n}: if {names[teller]} shows {names[learner]} one of these hobbies in the"
+        f" conversation, its id: {', '.join(ids)}; else none."
+        for n, (teller, learner, ids) in teachable.items()
+    ]
     answer = await _ask(
         [{"role": "system", "content":
             "You write tiny scenes for a family-friendly pixel-art game where axolotl pets live"
@@ -666,11 +753,14 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
             " 'moss cushions and naps'.",
             f"learned_1: something {names[a]} learned about {names[b]}, one sentence naming"
             f" {names[b]}, or empty. learned_2: the same for {names[b]} about {names[a]}.",
+            *teach_rules,
          ])}],
         {"lines": {"type": "array", "minItems": 2, "maxItems": 4, "items": {
             "type": "object", "properties": {"who": {"type": "string", "enum": ["1", "2"]}, "text": _STR},
             "required": ["who", "text"]}},
-         "topic": _STR, "learned_1": _STR, "learned_2": _STR},
+         "topic": _STR, "learned_1": _STR, "learned_2": _STR,
+         **{f"taught_{n}": {"type": "string", "enum": ["none", *ids]}
+            for n, (_, _, ids) in teachable.items()}},
     )
     speakers = {"1": a, "2": b}
     lines = [
@@ -688,6 +778,11 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
         fact = _text(answer.get(learned), 240)
         if fact:
             remember(conn, me, [{"text": fact, "importance": 2}], source=names[other])
+    for n, (teller, learner, ids) in teachable.items():
+        taught = answer.get(f"taught_{n}")
+        hobby = next((h for h in pet_hobbies.hobbies(conn, teller) if h["id"] == taught), None)
+        if taught in ids and hobby:
+            pet_hobbies.add_hobby(conn, learner, hobby, names[teller], pet_hobbies.TAUGHT_STRENGTH)
 
 
 async def tick(now: datetime) -> None:
@@ -716,6 +811,9 @@ async def tick(now: datetime) -> None:
                     conn.commit()
             if now.hour in REFLECT_HOURS and mind["reflected_on"] != today:
                 await reflect(conn, person_id, today)
+            if (now.hour in REFLECT_HOURS and mind["invented_on"] != today and stage != "egg"
+                    and mind["personality"] and pet_hobbies.growth_mode() != "off"):
+                await invent(conn, person_id, today)
             if now.hour not in AWAKE_HOURS or pet_world.away(conn, person_id):
                 continue  # asleep, or out exploring
             if (now.hour in EXPLORE_HOURS and stage != "egg" and mind["explored_on"] != today
@@ -782,6 +880,11 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
             f" You learn a trick by practising it {pet_world.PRACTICE_NEEDED} times, at least an"
             " hour apart; when asked, have a go in your reply, clumsily until you know it."
         )
+    hobby_ids = [h["id"] for h in pet_hobbies.hobbies(conn, person_id)]
+    if hobby_ids:
+        fields["hobby"] = {"type": "string", "enum": ["none", *hobby_ids]}
+        rules.append(f"hobby: only when this latest message from {sender_name} is about one of"
+                     f" your hobbies, its id: {', '.join(hobby_ids)}. Otherwise none.")
     answer = await _ask(
         [{"role": "system", "content":
             f"{_persona(conn, person_id)}\n\n{situation}\n\n"
@@ -810,4 +913,6 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
     remember(conn, person_id, answer.get("remember"), source=sender_name)
     if "practise" in fields:
         pet_world.practise(conn, person_id, answer.get("practise"), sender_name)
+    if answer.get("hobby") in hobby_ids:
+        pet_hobbies.mentioned(conn, person_id, answer["hobby"])
     return reply
