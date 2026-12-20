@@ -158,6 +158,49 @@ CREATE TABLE IF NOT EXISTS pet_states (
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ── v0.9.0: living pets ────────────────────────────────────────────────────
+-- Kept apart from pet_states: undoing a chore is refused when a row it touched
+-- has changed since, so a thought or a chat must not write there.
+CREATE TABLE IF NOT EXISTS pet_minds (
+    person_id       TEXT PRIMARY KEY REFERENCES persons(entity_id) ON DELETE CASCADE,
+    personality     TEXT DEFAULT '',
+    interests       TEXT DEFAULT '[]',
+    thought         TEXT DEFAULT '',
+    thought_at      TIMESTAMP,
+    want_kind       TEXT,
+    want_target     TEXT,
+    want_text       TEXT,
+    want_at         TIMESTAMP,
+    last_chat_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_message_on TEXT,
+    reflected_on    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS pet_memories (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    source      TEXT    DEFAULT '',
+    text        TEXT    NOT NULL,
+    importance  INTEGER DEFAULT 3,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_pet_memories_person
+    ON pet_memories(person_id);
+
+-- sender is the person who wrote it, NULL when the pet did.
+CREATE TABLE IF NOT EXISTS pet_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    sender      TEXT,
+    text        TEXT    NOT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    seen_at     TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_pet_messages_person
+    ON pet_messages(person_id, id);
+
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
@@ -476,6 +519,7 @@ NOTIF_DEFAULTS = {
     "notif_overdue":  {"enabled": True},
     "notif_badge":    {"enabled": True},
     "notif_levelup":  {"enabled": True},
+    "notif_pet":      {"enabled": True},
     "notif_reminder": {"enabled": True, "when": "day_of", "hour": 8},
     "notif_streak":   {"enabled": True, "hour": 18},
     "notif_weekly":   {"enabled": True, "weekday": 0, "hour": 9},

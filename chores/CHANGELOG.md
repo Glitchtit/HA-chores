@@ -1,3 +1,12 @@
+## 0.9.0
+
+- Pets have minds of their own. Each one gets its own personality and interests, thinks about its life every couple of hours, and shows the thought in a bubble in the pet house
+- New 💬 Chat tab: talk with any pet, in your own language. Pets remember what you tell them, and everyone in the household can read the chats. You can see each pet's memories there and delete them
+- Pets want things: a chat, a kind of chore, or something from the shop. Doing the chore your pet wished for gives it 10 extra happiness
+- New Company bar that sinks when nobody talks to the pet
+- Your pet may send you a message on your phone, at most once a day between 10 and 20. Turn it off in Settings under "Pet Messages"
+- All of this runs on your own llama.cpp server and is off until you enter its address in the new `ai_url` option. When that server is off, the pets nap and everything else works as before
+
 ## 0.8.30
 
 - A chore set to repeat every few days, such as `every:2`, that is created after midnight starts on the day it was created. Before, a chore made between midnight and 2–3 am started a day early in its cycle, so it first came due a day late

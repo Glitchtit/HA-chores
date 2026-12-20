@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api';
+import PetChat from './PetChat';
 import PetShop from './PetShop';
 
 import houseBgDay            from '../assets/pets/house/background-day.png';
@@ -511,6 +512,20 @@ function MessPile({ category, spot }) {
   );
 }
 
+/* ── Thought bubble ───────────────────────────────────────────────────────── */
+
+// Grows away from the nearest scene edges so it is never cut off.
+function ThoughtBubble({ text, spot }) {
+  const side = spot.left < 33 ? 'left-0' : spot.left > 67 ? 'right-0' : 'left-1/2 -translate-x-1/2';
+  const level = spot.top < 50 ? 'top-full mt-5' : 'bottom-full mb-2';
+  return (
+    <div className={`absolute ${side} ${level} z-10 w-max max-w-[110px] sm:max-w-[190px] pointer-events-none
+                     bg-gray-900/85 text-gray-100 rounded-xl px-2 py-1 text-[9px] sm:text-xs leading-snug`}>
+      💭 {text}
+    </div>
+  );
+}
+
 /* ── Edit-mode ghost sprite (draggable) ───────────────────────────────────── */
 
 function Ghost({ spot, type, index, onDragStart }) {
@@ -852,17 +867,21 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   /* ── Derived data ──────────────────────────────────────────────────────── */
   const displaySpots = editMode && editDraft ? editDraft : spots;
   const myPet = household?.pets?.find(p => p.person_id === viewedPerson);
+  const petName = (pet) => pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
+  const alive = !!household?.pets?.some(p => p.mind); // the AI is set up
+  const unread = household?.pets?.find(p => p.person_id === activePerson)?.mind?.unread > 0;
   const activeMessCategories = household
     ? Object.entries(household.shared.mess_counts).filter(([, v]) => v > 0)
     : [];
 
   if (!spotsLoaded) return <div className="text-gray-400 text-sm">Loading…</div>;
 
-  /* ── Tab strip (House / Shop / Wardrobe) ───────────────────────────────── */
+  /* ── Tab strip (House / Chat / Shop / Wardrobe) ───────────────────────────────── */
   const tabStrip = (
     <div className="flex gap-1 bg-gray-800 rounded-xl p-1 text-sm">
       {[
         { id: 'house', label: '🏠 House' },
+        ...(alive ? [{ id: 'chat', label: '💬 Chat', dot: unread }] : []),
         { id: 'shop', label: '🛒 Shop' },
         { id: 'wardrobe', label: '👕 Wardrobe' },
       ].map(t => (
@@ -876,10 +895,41 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
           }`}
         >
           {t.label}
+          {t.dot && (
+            <span role="img" aria-label="unread message"
+                  className="inline-block w-2 h-2 ml-1 rounded-full bg-red-500 align-middle" />
+          )}
         </button>
       ))}
     </div>
   );
+
+  if (subTab === 'chat' && alive) {
+    const pet = myPet || household.pets[0];
+    return (
+      <div className="space-y-4 max-w-2xl mx-auto">
+        {tabStrip}
+        <div className="flex flex-wrap gap-2">
+          {household.pets.map(p => (
+            <button
+              key={p.person_id}
+              type="button"
+              aria-pressed={p.person_id === pet.person_id}
+              onClick={() => setViewedPerson(p.person_id)}
+              className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm ${
+                p.person_id === pet.person_id ? 'bg-gray-700 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
+              }`}
+            >
+              <StaticPreview design={p.pet_design} stage={p.stage} size={24} />
+              {petName(p)}
+            </button>
+          ))}
+        </div>
+        <PetChat key={pet.person_id} pet={pet} petName={petName(pet)}
+                 activePerson={activePerson} onChange={load} />
+      </div>
+    );
+  }
 
   if (subTab !== 'house') {
     return (
@@ -1001,7 +1051,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 const spot = displaySpots.pet[i % displaySpots.pet.length];
                 const design = DESIGNS.includes(pet.pet_design) ? pet.pet_design : 'orange_black';
                 const state = stateFor(pet, pet.person_id === celebratingId, pettedId);
-                const personName = pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
+                const personName = petName(pet);
                 const flip = i % 2 === 1;
 
                 return (
@@ -1036,6 +1086,9 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                           {personName}
                         </span>
                       </div>
+                      {pet.mind?.thought && pet.person_id !== pettedId && (
+                        <ThoughtBubble text={pet.mind.thought} spot={spot} />
+                      )}
                       {pet.person_id === pettedId && (
                         <div key={pettedKey} className="absolute inset-x-0 bottom-full pointer-events-none flex justify-center gap-2">
                           <span className="text-lg animate-[heart-float_1s_ease-out_0.1s_forwards] opacity-0">❤️</span>
@@ -1121,6 +1174,21 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
           </div>
           <Bar value={myPet.happiness}   label="❤️ Happiness"   color="bg-pink-500" />
           <Bar value={myPet.cleanliness} label="🛁 Cleanliness" color="bg-sky-500" />
+          {myPet.mind && (
+            <>
+              <Bar value={myPet.mind.company} label="💬 Company" color="bg-amber-500" />
+              {myPet.mind.want && (
+                <p className="text-sm text-gray-300">
+                  🌠 Wants: {myPet.mind.want}
+                  <span className="block text-xs text-gray-500">{myPet.mind.want_hint}</span>
+                </p>
+              )}
+              <button type="button" onClick={() => setSubTab('chat')}
+                      className="w-full bg-gray-700 hover:bg-gray-600 rounded-xl px-3 py-2 text-sm text-gray-200">
+                💬 Chat with {petName(myPet)}
+              </button>
+            </>
+          )}
         </div>
       )}
 

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 import asyncio
 import json
 
+import pet_brain
 import pets
 from database import get_connection
 from routers.persons import sync_persons_from_ha
@@ -177,3 +178,80 @@ async def set_pet_name(person_id: str, body: PetNameUpdate):
         raise HTTPException(404, "Person not found")
     pets.set_name(conn, person_id, body.name)
     return pets.get_pet_view(conn, person_id)
+
+
+# ── Living pets (v0.9.0) ─────────────────────────────────────────────────────
+
+class PetChat(BaseModel):
+    sender: str
+    text: str = Field(min_length=1, max_length=500)
+
+
+def _require_person(conn, person_id: str) -> None:
+    if not conn.execute(
+        "SELECT 1 FROM persons WHERE entity_id = ?", (person_id,)
+    ).fetchone():
+        raise HTTPException(404, "Person not found")
+
+
+@router.get("/{person_id}/messages")
+async def list_pet_messages(person_id: str):
+    """The latest 100 chat lines with this pet, oldest first."""
+    rows = get_connection().execute(
+        """SELECT m.id, m.sender, p.name AS sender_name, m.text, m.created_at
+           FROM pet_messages m LEFT JOIN persons p ON p.entity_id = m.sender
+           WHERE m.person_id = ? ORDER BY m.id DESC LIMIT 100""",
+        (person_id,),
+    ).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+
+@router.post("/{person_id}/messages")
+async def send_pet_message(person_id: str, body: PetChat):
+    """Say something to a pet and get its reply."""
+    conn = get_connection()
+    _require_person(conn, person_id)
+    _require_person(conn, body.sender)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "Write something first")
+    try:
+        return {"reply": await pet_brain.chat(conn, person_id, body.sender, text)}
+    except pet_brain.AiUnavailable as e:
+        logger.warning("Pet chat failed: %s", e)
+        raise HTTPException(503, "The pet is napping. Try again in a moment.")
+
+
+@router.put("/{person_id}/messages/seen")
+async def mark_pet_messages_seen(person_id: str):
+    """The owner opened the chat, so nothing from their pet is unread."""
+    conn = get_connection()
+    conn.execute(
+        """UPDATE pet_messages SET seen_at = CURRENT_TIMESTAMP
+           WHERE person_id = ? AND seen_at IS NULL""",
+        (person_id,),
+    )
+    conn.commit()
+    return {"ok": True}
+
+
+@router.get("/{person_id}/memories")
+async def list_pet_memories(person_id: str):
+    """Everything this pet remembers, newest first."""
+    rows = get_connection().execute(
+        """SELECT id, source, text, importance, created_at FROM pet_memories
+           WHERE person_id = ? ORDER BY id DESC""",
+        (person_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.delete("/{person_id}/memories/{memory_id}")
+async def delete_pet_memory(person_id: str, memory_id: int):
+    """Make this pet forget one thing."""
+    conn = get_connection()
+    conn.execute(
+        "DELETE FROM pet_memories WHERE id = ? AND person_id = ?", (memory_id, person_id)
+    )
+    conn.commit()
+    return {"ok": True}

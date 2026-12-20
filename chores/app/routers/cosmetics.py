@@ -10,6 +10,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+import pets
 from database import get_connection
 from gamification import spend_tokens
 
@@ -229,6 +230,7 @@ def purchase(person_id: str, body: PurchaseBody):
         (person_id, body.cosmetic_id),
     )
     conn.commit()
+    pets.fulfil_want(conn, person_id, "item", body.cosmetic_id)
     new_balance = conn.execute(
         "SELECT tokens FROM persons WHERE entity_id = ?", (person_id,)
     ).fetchone()["tokens"]

@@ -1,6 +1,6 @@
 {
   "name": "Chores",
-  "version": "0.8.30",
+  "version": "0.9.0",
   "slug": "ha_chores",
   "description": "Gamified household chore management with HA integration",
   "url": "https://github.com/Glitchtit/HA-chores",
@@ -33,10 +33,12 @@
   ],
   "options": {
     "debug": false,
-    "timezone": ""
+    "timezone": "",
+    "ai_url": ""
   },
   "schema": {
     "debug": "bool?",
-    "timezone": "str?"
+    "timezone": "str?",
+    "ai_url": "str?"
   }
 }

@@ -105,6 +105,13 @@ async def notify_level_up(person_entity_id: str, new_level: int) -> None:
     )
 
 
+async def notify_pet_message(person_entity_id: str, pet_name: str, text: str) -> None:
+    cfg = get_notif_config("notif_pet", {"enabled": True}, person_entity_id)
+    if not cfg.get("enabled"):
+        return
+    await send_notification(person_entity_id, title=f"🐾 {pet_name}", message=text)
+
+
 async def notify_weekly_summary(
     person_entity_id: str,
     completed: int,

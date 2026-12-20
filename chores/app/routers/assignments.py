@@ -231,7 +231,10 @@ def apply_completion(
             (completed_by,),
         ).fetchone()
         prev_happiness = old_happiness["happiness"] if old_happiness else 80
-        new_happiness = pets.bump_happiness(conn, completed_by, was_overdue=was_overdue)
+        wanted = pets.fulfil_want(conn, completed_by, "chore", chore_category or "other")
+        new_happiness = pets.bump_happiness(
+            conn, completed_by, was_overdue=was_overdue, wanted=wanted
+        )
         pet_delta = new_happiness - prev_happiness
     except Exception as e:
         logger.warning("Failed to bump pet happiness: %s", e)

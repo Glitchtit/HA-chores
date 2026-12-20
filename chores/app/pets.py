@@ -7,6 +7,8 @@ daily).
 
 from __future__ import annotations
 
+import json
+import os
 import sqlite3
 
 # ── Tuning constants (one-line changes for later balance work) ────────────────
@@ -14,6 +16,8 @@ HAPPINESS_BUMP = 5
 HAPPINESS_OVERDUE_BONUS = 2
 HAPPINESS_DAILY_DECAY = 3
 CLEANLINESS_PER_OVERDUE = 10
+HAPPINESS_WANT_BONUS = 10
+COMPANY_LOST_PER_HOUR = 2
 
 CATEGORIES = ("dishes", "laundry", "cleaning", "trash", "cooking", "other")
 DESIGNS = ("orange_black", "blue_black")
@@ -53,8 +57,10 @@ def bump_happiness(
     person_id: str,
     *,
     was_overdue: bool = False,
+    wanted: bool = False,
 ) -> int:
-    """Increase this pet's happiness after a chore completion.
+    """Increase this pet's happiness after a chore completion. `wanted` is
+    True when the chore was the one the pet was wishing for.
 
     Returns the new clamped happiness value.
     """
@@ -64,6 +70,8 @@ def bump_happiness(
     ).fetchone()
     current = row["happiness"] if row else 80
     delta = HAPPINESS_BUMP + (HAPPINESS_OVERDUE_BONUS if was_overdue else 0)
+    if wanted:
+        delta += HAPPINESS_WANT_BONUS
     new_val = min(100, current + delta)
     conn.execute(
         """UPDATE pet_states
@@ -166,6 +174,84 @@ def mood_from(happiness: int, cleanliness: int) -> str:
     return "sad"
 
 
+# ── Mind (written by pet_brain, v0.9.0) ───────────────────────────────────────
+
+def ai_url() -> str:
+    """Base URL of the local AI server; empty means the pets do not think."""
+    try:
+        with open(os.environ.get("OPTIONS_PATH", "/data/options.json")) as f:
+            url = (json.load(f).get("ai_url") or "").strip()
+    except (OSError, ValueError):
+        return ""
+    return url.rstrip("/").removesuffix("/v1")
+
+
+def mind_row(conn: sqlite3.Connection, person_id: str) -> sqlite3.Row:
+    """This pet's mind and hours since its last chat, thought and want."""
+    conn.execute("INSERT OR IGNORE INTO pet_minds (person_id) VALUES (?)", (person_id,))
+    conn.commit()
+    return conn.execute(
+        """SELECT *,
+                  (julianday('now') - julianday(last_chat_at)) * 24 AS chat_hours,
+                  (julianday('now') - julianday(thought_at)) * 24 AS thought_hours,
+                  (julianday('now') - julianday(want_at)) * 24 AS want_hours
+           FROM pet_minds WHERE person_id = ?""",
+        (person_id,),
+    ).fetchone()
+
+
+def company_from(chat_hours: float) -> int:
+    return max(0, min(100, round(100 - COMPANY_LOST_PER_HOUR * chat_hours)))
+
+
+def fulfil_want(
+    conn: sqlite3.Connection, person_id: str, kind: str, target: str = ""
+) -> bool:
+    """Clear this pet's want if this is what it wished for."""
+    cur = conn.execute(
+        """UPDATE pet_minds
+           SET want_kind = NULL, want_target = NULL, want_text = NULL, want_at = NULL
+           WHERE person_id = ? AND want_kind = ? AND want_target = ?""",
+        (person_id, kind, target),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def _want_hint(conn: sqlite3.Connection, mind: sqlite3.Row) -> str | None:
+    """How to grant the want; the pet's own words can be too poetic to tell."""
+    if mind["want_kind"] == "chat":
+        return "Chat with your pet"
+    if mind["want_kind"] == "chore":
+        return f"Do a {mind['want_target']} chore"
+    if mind["want_kind"] == "item":
+        item = conn.execute(
+            "SELECT name FROM cosmetics WHERE id = ?", (mind["want_target"],)
+        ).fetchone()
+        return f"Buy {item['name']} in the shop" if item else None
+    return None
+
+
+def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
+    if not ai_url():
+        return None
+    mind = mind_row(conn, person_id)
+    unread = conn.execute(
+        """SELECT COUNT(*) FROM pet_messages
+           WHERE person_id = ? AND sender IS NULL AND seen_at IS NULL""",
+        (person_id,),
+    ).fetchone()[0]
+    return {
+        "personality": mind["personality"],
+        "interests": json.loads(mind["interests"]),
+        "thought": mind["thought"],
+        "want": mind["want_text"],
+        "want_hint": _want_hint(conn, mind),
+        "company": company_from(mind["chat_hours"]),
+        "unread": unread,
+    }
+
+
 # ── Views ─────────────────────────────────────────────────────────────────────
 
 def _pet_row(conn: sqlite3.Connection, person_id: str) -> sqlite3.Row | None:
@@ -251,6 +337,7 @@ def get_pet_view(conn: sqlite3.Connection, person_id: str) -> dict:
         "mess_counts": mess_counts,
         "mood": mood_from(happiness, cleanliness),
         "last_bump_at": last_bump,
+        "mind": _mind_view(conn, person_id),
     }
 
 

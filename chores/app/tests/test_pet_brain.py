@@ -1,0 +1,343 @@
+"""Tests for the living pets: thoughts, wants, memory, chat. The AI is faked."""
+
+import asyncio
+import json
+from datetime import datetime
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import pet_brain
+import pets
+from tests.test_pets import _seed_chore, _seed_overdue, _seed_person
+
+ALICE, BOB = "person.alice", "person.bob"
+NOON = datetime(2026, 12, 20, 12, 0)
+
+
+class FakeAi:
+    """Stands in for the llama.cpp server at the HTTP level."""
+
+    def __init__(self):
+        self.answer = {}
+        self.content = None  # raw reply text, when it should not be valid
+        self.models = [{"id": "m1", "status": {"value": "loaded"}}]
+        self.finish = "stop"
+        self.down = False
+        self.sent = []
+
+    def handle(self, request):
+        if self.down:
+            raise httpx.ConnectError("refused")
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": self.models})
+        self.sent.append(json.loads(request.content))
+        content = self.content if self.content is not None else json.dumps(self.answer)
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": self.finish, "message": {"content": content}}]
+        })
+
+    @property
+    def prompt(self):
+        return json.dumps(self.sent[-1]["messages"], ensure_ascii=False)
+
+
+@pytest.fixture
+def ai(tmp_db, tmp_path, monkeypatch):
+    options = tmp_path / "options.json"
+    options.write_text(json.dumps({"ai_url": "http://ai.test/v1/"}))
+    monkeypatch.setenv("OPTIONS_PATH", str(options))
+    fake = FakeAi()
+    real = httpx.AsyncClient
+    monkeypatch.setattr(pet_brain.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(fake.handle), **kw))
+
+    async def unknown():
+        return None
+    monkeypatch.setattr(pet_brain, "get_sun_state", unknown)
+    monkeypatch.setattr(pet_brain, "get_weather_state", unknown)
+
+    fake.notified = []
+
+    async def notify(person, name, text):
+        fake.notified.append((person, text))
+    monkeypatch.setattr(pet_brain, "notify_pet_message", notify)
+    monkeypatch.setattr(pet_brain.random, "random", lambda: 0.0)
+
+    _seed_person(tmp_db, ALICE, "Alice")
+    _seed_person(tmp_db, BOB, "Bob")
+    return fake
+
+
+@pytest.fixture
+def client(ai, monkeypatch):
+    async def idle():
+        return None
+    monkeypatch.setattr(pet_brain, "life_loop", idle)
+    from main import app
+    with TestClient(app) as c:
+        yield c
+
+
+def _think(conn, now=NOON):
+    asyncio.run(pet_brain.think(conn, ALICE, now))
+
+
+def _set_want(conn, kind, target):
+    pets.mind_row(conn, ALICE)
+    conn.execute(
+        """UPDATE pet_minds SET want_kind = ?, want_target = ?, want_text = 'please',
+                                want_at = CURRENT_TIMESTAMP WHERE person_id = ?""",
+        (kind, target, ALICE),
+    )
+    conn.commit()
+
+
+def _memories(conn):
+    return [r["text"] for r in conn.execute(
+        "SELECT text FROM pet_memories WHERE person_id = ? ORDER BY id", (ALICE,))]
+
+
+# ── AI server ────────────────────────────────────────────────────────────────
+
+def test_feature_is_off_without_a_url(tmp_db, monkeypatch):
+    monkeypatch.setenv("OPTIONS_PATH", "/nonexistent")
+    _seed_person(tmp_db)
+    assert pets.get_pet_view(tmp_db, ALICE)["mind"] is None
+    asyncio.run(pet_brain.tick(NOON))  # must not call anything
+
+
+def test_uses_the_loaded_model_and_never_swaps(ai, tmp_db):
+    ai.models = [{"id": "big", "status": {"value": "unloaded"}},
+                 {"id": "small", "status": {"value": "loaded"}}]
+    ai.answer = {"thought": "Bubbles."}
+    _think(tmp_db)
+    assert ai.sent[-1]["model"] == "small"
+
+    ai.models = ai.models[:1]
+    with pytest.raises(pet_brain.AiUnavailable):
+        _think(tmp_db)
+    assert len(ai.sent) == 1
+
+
+def test_plain_server_without_model_status_works(ai, tmp_db):
+    ai.models = [{"id": "only"}]
+    ai.answer = {"thought": "Bubbles."}
+    _think(tmp_db)
+    assert ai.sent[-1]["model"] == "only"
+
+
+@pytest.mark.parametrize("broken", [
+    {"content": "not json"}, {"content": "[1, 2]"}, {"content": "{}"},
+    {"content": '{"thought": 5}'}, {"finish": "length"}, {"down": True},
+])
+def test_unusable_answer_changes_nothing(ai, tmp_db, broken):
+    for key, value in broken.items():
+        setattr(ai, key, value)
+    with pytest.raises(pet_brain.AiUnavailable):
+        _think(tmp_db)
+    mind = pets.mind_row(tmp_db, ALICE)
+    assert mind["thought"] == "" and mind["thought_at"] is None
+
+
+# ── Life ─────────────────────────────────────────────────────────────────────
+
+def test_tick_hatches_then_thinks_once_per_two_hours(ai, tmp_db):
+    ai.answer = {"personality": "You are shy.", "interests": ["bubbles", 7, ""],
+                 "thought": "Hmm."}
+    asyncio.run(pet_brain.tick(NOON))
+    assert len(ai.sent) == 4  # two pets, each hatched and had a thought
+    view = pets.get_pet_view(tmp_db, ALICE)["mind"]
+    assert view["personality"] == "You are shy."
+    assert view["interests"] == ["bubbles"]
+    assert view["thought"] == "Hmm."
+
+    asyncio.run(pet_brain.tick(NOON))
+    assert len(ai.sent) == 4
+    tmp_db.execute("UPDATE pet_minds SET thought_at = datetime('now', '-3 hours')")
+    asyncio.run(pet_brain.tick(NOON))
+    assert len(ai.sent) == 6
+
+
+def test_pets_hatch_from_different_temperaments(ai, tmp_db):
+    ai.answer = {"personality": "You are.", "interests": [], "thought": "Hmm."}
+    asyncio.run(pet_brain.tick(NOON))
+    asked = [m["messages"][1]["content"] for m in ai.sent if "Invent" in m["messages"][1]["content"]]
+    assert pet_brain.TEMPERAMENTS[0] in asked[0] and pet_brain.TEMPERAMENTS[1] in asked[1]
+
+
+def test_night_reflection_runs_once_and_keeps_important_memories(ai, tmp_db):
+    ai.answer = {"personality": "You are shy.", "interests": ["bubbles"], "thought": "Hmm."}
+    asyncio.run(pet_brain.tick(NOON))
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Minor.", "importance": 2},
+                                       {"text": "Major.", "importance": 5}])
+    ids = [r["id"] for r in tmp_db.execute("SELECT id FROM pet_memories ORDER BY id")]
+    ai.answer = {"personality": "", "interests": ["snow"], "forget": [*ids, 999, "x"]}
+    before = len(ai.sent)
+    night = datetime(2026, 12, 21, 3, 0)
+    asyncio.run(pet_brain.tick(night))
+    asyncio.run(pet_brain.tick(night))
+    assert len(ai.sent) == before + 2  # once per pet, no thoughts at night
+    assert _memories(tmp_db) == ["Major."]
+    mind = pets.mind_row(tmp_db, ALICE)
+    assert mind["personality"] == "You are shy."  # empty answer keeps the old one
+    assert json.loads(mind["interests"]) == ["snow"]
+
+
+def test_messages_owner_at_most_once_a_day_in_daytime(ai, tmp_db):
+    ai.answer = {"thought": "Hmm.", "message": "Hello you!"}
+    _think(tmp_db, datetime(2026, 12, 20, 9, 0))
+    assert ai.notified == []
+    _think(tmp_db)
+    _think(tmp_db)
+    assert ai.notified == [(ALICE, "Hello you!")]
+    assert pets.get_pet_view(tmp_db, ALICE)["mind"]["unread"] == 1
+    _think(tmp_db, datetime(2026, 12, 21, 12, 0))
+    assert len(ai.notified) == 2
+
+
+# ── Memory ───────────────────────────────────────────────────────────────────
+
+def test_memory_is_cleaned_deduplicated_and_capped(ai, tmp_db, monkeypatch):
+    monkeypatch.setattr(pet_brain, "MAX_MEMORIES", 3)
+    pet_brain.remember(tmp_db, ALICE, [
+        {"text": " Alice  bakes. ", "importance": 99}, {"text": "alice bakes."}, "junk"])
+    assert _memories(tmp_db) == ["Alice bakes."]
+    for word in ("Snow", "Rain", "Wind", "Frost"):
+        pet_brain.remember(tmp_db, ALICE, [{"text": word, "importance": 1}])
+    assert _memories(tmp_db) == ["Alice bakes.", "Wind", "Frost"]
+    pet_brain.remember(tmp_db, ALICE, None)
+
+
+def test_same_fact_in_other_words_is_stored_once(ai, tmp_db):
+    for text in ("Alice's sister Elin is visiting on 2026-12-24 (julafton).",
+                 "Alice's sister Elin is visiting on 2026-12-24 (Christmas Eve).",
+                 "Alice's sister Elin works as a nurse in Turku."):
+        pet_brain.remember(tmp_db, ALICE, [{"text": text, "importance": 5}])
+    assert len(_memories(tmp_db)) == 2
+
+
+def test_recall_prefers_the_topic(ai, tmp_db, monkeypatch):
+    monkeypatch.setattr(pet_brain, "MEMORIES_IN_PROMPT", 1)
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice likes snow.", "importance": 4},
+                                       {"text": "Alice works at a bakery.", "importance": 2}])
+    assert pet_brain.recall(tmp_db, ALICE, "")[0]["text"] == "Alice likes snow."
+    assert pet_brain.recall(tmp_db, ALICE, "any news from the bakeries?")[0]["text"] \
+        == "Alice works at a bakery."
+
+
+# ── Wants ────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("kind,target,hint", [
+    ("chat", "", "Chat with your pet"),
+    ("chore", "dishes", "Do a dishes chore"),
+    ("item", "particle_snow", "Buy Snowfall in the shop"),
+])
+def test_want_says_how_to_grant_it(ai, tmp_db, kind, target, hint):
+    _set_want(tmp_db, kind, target)
+    assert pets.get_pet_view(tmp_db, ALICE)["mind"]["want_hint"] == hint
+
+
+def test_want_must_be_one_of_the_offered(ai, tmp_db):
+    _seed_chore(tmp_db)
+    ai.answer = {"thought": "Hmm.", "want": "2", "want_text": "Clean plates"}
+    _think(tmp_db)
+    mind = pets.mind_row(tmp_db, ALICE)
+    assert (mind["want_kind"], mind["want_target"]) == ("chore", "dishes")
+    # An active want is kept: no new one is asked for
+    _think(tmp_db)
+    assert "want" not in ai.sent[-1]["response_format"]["json_schema"]["schema"]["properties"]
+
+    tmp_db.execute("UPDATE pet_minds SET want_at = datetime('now', '-4 days')")
+    ai.answer["want"] = "77"
+    _think(tmp_db)
+    assert pets.mind_row(tmp_db, ALICE)["want_kind"] is None
+
+
+def _complete(client, conn, person):
+    iid = _seed_overdue(conn, 1, assigned_to=person)
+    return iid, client.post(f"/api/assignments/{iid}/complete", json={"completed_by": person}).json()
+
+
+def test_wanted_chore_gives_extra_happiness_once(client, tmp_db):
+    _seed_chore(tmp_db)
+    tmp_db.execute("UPDATE pet_states SET happiness = 10")
+    _set_want(tmp_db, "chore", "dishes")
+    assert _complete(client, tmp_db, BOB)[1]["pet_delta"] == 7
+    assert _complete(client, tmp_db, ALICE)[1]["pet_delta"] == 17
+    assert _complete(client, tmp_db, ALICE)[1]["pet_delta"] == 7
+
+
+def test_bought_item_fulfils_the_want(client, tmp_db):
+    item = tmp_db.execute(
+        "SELECT id FROM cosmetics WHERE unlock_type = 'shop' AND hidden = 0 LIMIT 1").fetchone()["id"]
+    tmp_db.execute("UPDATE persons SET tokens = 9999")
+    _set_want(tmp_db, "item", item)
+    client.post(f"/api/cosmetics/{ALICE}/purchase", json={"cosmetic_id": item})
+    assert pets.mind_row(tmp_db, ALICE)["want_kind"] is None
+
+
+def test_chat_and_thought_do_not_block_undo(client, ai, tmp_db):
+    _seed_chore(tmp_db)
+    iid, _ = _complete(client, tmp_db, ALICE)
+    ai.answer = {"reply": "Hi!", "remember": [{"text": "Alice said hi.", "importance": 1}]}
+    assert client.post(f"/api/pets/{ALICE}/messages",
+                       json={"sender": ALICE, "text": "hey"}).status_code == 200
+    ai.answer = {"thought": "Hmm."}
+    _think(tmp_db)
+    assert client.post(f"/api/assignments/{iid}/undo", json={}).status_code == 200
+
+
+# ── Chat ─────────────────────────────────────────────────────────────────────
+
+def test_chat_stores_both_sides_and_remembers_who_said_it(client, ai, tmp_db):
+    pets.mind_row(tmp_db, ALICE)
+    tmp_db.execute("UPDATE pet_minds SET last_chat_at = datetime('now', '-20 hours')")
+    _set_want(tmp_db, "chat", "")
+    assert client.get("/api/pets/").json()["pets"][0]["mind"]["company"] == 60
+
+    ai.answer = {"reply": "Ooh, bread!",
+                 "remember": [{"text": "Bob bakes bread.", "importance": 4}]}
+    sent = client.post(f"/api/pets/{ALICE}/messages", json={"sender": BOB, "text": "I bake"})
+    assert sent.json() == {"reply": "Ooh, bread!"}
+
+    log = client.get(f"/api/pets/{ALICE}/messages").json()
+    assert [(m["sender_name"], m["text"]) for m in log] == [("Bob", "I bake"), (None, "Ooh, bread!")]
+    mind = client.get("/api/pets/").json()["pets"][0]["mind"]
+    assert (mind["company"], mind["want"], mind["unread"]) == (100, None, 0)
+
+    memory = client.get(f"/api/pets/{ALICE}/memories").json()[0]
+    assert memory["source"] == "Bob"
+    client.post(f"/api/pets/{ALICE}/messages", json={"sender": ALICE, "text": "news?"})
+    assert "Bob bakes bread." in ai.prompt and "Bob: I bake" in ai.prompt
+
+    client.delete(f"/api/pets/{BOB}/memories/{memory['id']}")  # another pet's: no effect
+    assert len(client.get(f"/api/pets/{ALICE}/memories").json()) == 1
+    client.delete(f"/api/pets/{ALICE}/memories/{memory['id']}")
+    assert client.get(f"/api/pets/{ALICE}/memories").json() == []
+
+
+def test_chat_when_ai_is_down_keeps_nothing(client, ai):
+    ai.down = True
+    resp = client.post(f"/api/pets/{ALICE}/messages", json={"sender": ALICE, "text": "hey"})
+    assert resp.status_code == 503 and "napping" in resp.json()["detail"]
+    assert client.get(f"/api/pets/{ALICE}/messages").json() == []
+
+
+@pytest.mark.parametrize("pet,body,status", [
+    ("person.nobody", {"sender": ALICE, "text": "hey"}, 404),
+    (ALICE, {"sender": "person.nobody", "text": "hey"}, 404),
+    (ALICE, {"sender": ALICE, "text": "   "}, 422),
+    (ALICE, {"sender": ALICE, "text": "x" * 501}, 422),
+])
+def test_chat_rejects_bad_input(client, ai, pet, body, status):
+    assert client.post(f"/api/pets/{pet}/messages", json=body).status_code == status
+    assert ai.sent == []
+
+
+def test_seen_clears_unread(client, ai, tmp_db):
+    ai.answer = {"thought": "Hmm.", "message": "Hello you!"}
+    _think(tmp_db)
+    client.put(f"/api/pets/{ALICE}/messages/seen")
+    assert pets.get_pet_view(tmp_db, ALICE)["mind"]["unread"] == 0

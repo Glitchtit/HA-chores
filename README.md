@@ -22,6 +22,7 @@
 - **Recurring and one-off chores** — each chore has an emoji, a category, a difficulty (❤️ / 💖💖 / ❤️‍🔥) and an XP reward. Chores are handed out by rotation, claimed by whoever picks them up, or assigned by hand, and anything past its due date is marked overdue.
 - **XP, levels and streaks** — every 100 XP is a level. Streaks add 10% XP per day (up to +100%), finishing early adds 25% and claiming a chore yourself adds 15%. Each level-up gives a random XP power-up, and at level 5 you pick a class that boosts one chore category.
 - **A pet house to decorate** — everyone raises a pixel-art pet that grows from egg to mythic as they earn XP. Overdue chores leave messes around the house. XP also earns tokens (1 per 10 XP) to spend on hats, particle effects, backgrounds and nameplates in the shop, and you equip them from the wardrobe. The house changes with the season, day and night, and rain in your Home Assistant weather.
+- **Pets that think for themselves** — connect your own [llama.cpp](https://github.com/ggml-org/llama.cpp) server and every pet gets a personality, interests, wishes and a memory. They think out loud in the house, chat with you and now and then send you a message. Nothing leaves your network. Chats and memories are visible to the whole household.
 - **Daily quests, weekly challenges and boss events** — three personal quests a day, a shared weekly household goal that rewards everyone with tokens and a 2× XP power-up, and time-limited seasonal bosses the household beats together for a cosmetic unlock.
 - **Achievements, leaderboard and stats** — 35 badges (13 of them hidden), a monthly XP leaderboard, and a stats tab that compares who has done which chore and shows completions on a month calendar.
 - **Built on Home Assistant people** — household members are synced from your Home Assistant persons, and the add-on sends mobile notifications for new assignments, reminders, overdue chores, streaks at risk, badges, level-ups and a weekly summary.
@@ -47,6 +48,7 @@
 |--------|---------|-------------|
 | `debug` | `false` | Turn on debug logging |
 | `timezone` | `""` | Timezone for due dates and day rollover, e.g. `Europe/Helsinki`. Leave empty to use Home Assistant's timezone |
+| `ai_url` | `""` | Address of a llama.cpp server for the pets, e.g. `http://192.168.1.10:8080`. The pets use whichever model it has loaded. Leave empty to turn this off |
 
 ## 🏠 In Home Assistant
 

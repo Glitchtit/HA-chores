@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as api from '../api';
+
+/* Chat with one pet, plus what it is like and what it remembers.
+ * `pet` is an entry of the household view, `onChange` reloads that view. */
+export default function PetChat({ pet, petName, activePerson, onChange }) {
+  const petId = pet.person_id;
+  const unread = pet.mind.unread;
+  const [messages, setMessages] = useState([]);
+  const [memories, setMemories] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(null); // the text on its way to the pet
+  const [error, setError] = useState('');
+  const logRef = useRef(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [msgs, mems] = await Promise.all([api.getPetMessages(petId), api.getPetMemories(petId)]);
+      setMessages(msgs);
+      setMemories(mems);
+    } catch {
+      setError('Could not load the chat.');
+    }
+  }, [petId]);
+
+  // `unread` changes when the pet wrote something on its own
+  useEffect(() => { load(); }, [load, unread]);
+
+  useEffect(() => {
+    if (unread > 0 && activePerson === petId) {
+      api.markPetMessagesSeen(petId).then(onChange).catch(() => {});
+    }
+  }, [unread, activePerson, petId, onChange]);
+
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [messages, sending]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || sending) return;
+    setError('');
+    setDraft('');
+    setSending(text);
+    try {
+      await api.sendPetMessage(petId, activePerson, text);
+      await load();
+      onChange();
+    } catch (err) {
+      setDraft(text);
+      setError(err.response?.status === 503
+        ? `${petName} is napping. Try again in a moment.`
+        : 'Could not send the message.');
+    } finally {
+      setSending(null);
+    }
+  };
+
+  const forget = async (id) => {
+    try {
+      await api.deletePetMemory(petId, id);
+      setMemories(prev => prev.filter(m => m.id !== id));
+    } catch {
+      setError('Could not delete the memory.');
+    }
+  };
+
+  const bubble = (key, mine, who, text) => (
+    <div key={key} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+      <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm break-words ${
+        mine ? 'bg-blue-900/60 text-blue-100' : 'bg-gray-700 text-gray-100'}`}>
+        {who && <div className="text-[10px] text-gray-400">{who}</div>}
+        {text}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="bg-gray-800 rounded-lg p-4 space-y-3">
+        <div ref={logRef} role="log" aria-label={`Chat with ${petName}`}
+             className="h-[45vh] overflow-y-auto space-y-2">
+          {messages.length === 0 && !sending && (
+            <p className="text-sm text-gray-500">Nothing here yet. Say hi to {petName}!</p>
+          )}
+          {messages.map(m => bubble(
+            m.id,
+            m.sender && m.sender === activePerson,
+            m.sender === activePerson ? null : m.sender ? (m.sender_name || 'Someone') : petName,
+            m.text,
+          ))}
+          {sending && bubble('sending', true, null, sending)}
+          {sending && bubble('typing', false, petName, <span className="animate-pulse">…</span>)}
+        </div>
+
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+
+        {activePerson ? (
+          <form onSubmit={send} className="flex gap-2">
+            <input
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              maxLength={500}
+              aria-label={`Message to ${petName}`}
+              placeholder={`Talk to ${petName}…`}
+              className="flex-1 min-w-0 bg-gray-700 border border-gray-600 focus:border-orange-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
+            />
+            <button type="submit" disabled={!draft.trim() || !!sending}
+                    className="bg-orange-500 hover:bg-orange-400 disabled:opacity-40 text-white rounded-xl px-4 py-2 text-sm">
+              Send
+            </button>
+          </form>
+        ) : (
+          <p className="text-sm text-gray-500">Pick who you are at the top to chat.</p>
+        )}
+      </div>
+
+      <div className="bg-gray-800 rounded-lg p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-gray-300">🐾 About {petName}</h3>
+        <p className="text-sm text-gray-400">{pet.mind.personality || 'Still waking up…'}</p>
+        {pet.mind.interests.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {pet.mind.interests.map(i => (
+              <span key={i} className="bg-gray-700 rounded-full px-3 py-1 text-xs text-gray-300">{i}</span>
+            ))}
+          </div>
+        )}
+        <details>
+          <summary className="text-sm text-gray-300 cursor-pointer">
+            🧠 Memories ({memories.length})
+          </summary>
+          <ul className="mt-2 divide-y divide-gray-700">
+            {memories.map(m => (
+              <li key={m.id} className="flex items-start gap-2 py-2 text-sm text-gray-300">
+                <span className="flex-1 min-w-0 break-words">
+                  {m.text}
+                  <span className="block text-[10px] text-gray-500">
+                    {m.created_at.slice(0, 10)}{m.source && ` · from ${m.source}`}
+                  </span>
+                </span>
+                <button type="button" onClick={() => forget(m.id)} aria-label={`Forget: ${m.text}`}
+                        title="Forget" className="text-gray-500 hover:text-red-300 px-2 py-1">✕</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    </>
+  );
+}

@@ -386,10 +386,14 @@ async def lifespan(app: FastAPI):
 
     # Start background scheduler
     scheduler_task = asyncio.create_task(_scheduler_loop())
+    # Separate task: a slow AI answer must not hold up chore reminders
+    import pet_brain
+    pets_task = asyncio.create_task(pet_brain.life_loop())
 
     yield
 
     scheduler_task.cancel()
+    pets_task.cancel()
     database.close_connection()
     logger.info("Chores API shutdown")
 

@@ -28,6 +28,7 @@ const NOTIF_DEFAULTS = {
   notif_overdue:  { enabled: true },
   notif_badge:    { enabled: true },
   notif_levelup:  { enabled: true },
+  notif_pet:      { enabled: true },
   notif_reminder: { enabled: true, when: 'day_of', hour: 8 },
   notif_streak:   { enabled: true, hour: 18 },
   notif_weekly:   { enabled: true, weekday: 0, hour: 9 },
@@ -380,6 +381,9 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
           <NotifRow icon="📈" label="Level Up" description="When you reach a new level"
             cfgKey="notif_levelup" cfg={notifCfg.notif_levelup}
             onChange={v => updateNotifCfg('notif_levelup', v)} />
+          <NotifRow icon="🐾" label="Pet Messages" description="When your pet has something to tell you, at most once a day"
+            cfgKey="notif_pet" cfg={notifCfg.notif_pet}
+            onChange={v => updateNotifCfg('notif_pet', v)} />
         </div>
 
         {/* Divider */}
