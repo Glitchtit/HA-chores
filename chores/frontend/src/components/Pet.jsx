@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
 import { hatBox } from '../utils/hats';
-import { actionAnimation, isMirrored, step, tripMs } from '../utils/petLife';
+import {
+  actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
+} from '../utils/petLife';
 import PetChat from './PetChat';
 import PetShop from './PetShop';
 
@@ -427,7 +429,11 @@ function StaticPreview({ design, stage, size = 48 }) {
  * shared `animation` so the body, hat, and particle move together. Keeping
  * flip and animation on separate elements avoids the
  * CSS-animation-vs-inline-transform conflict. */
-function PetWithCosmetics({ design, state, stage, equipped, flip, animation, className = '' }) {
+// Where the feet are in each stage's pictures, from the top, and how wide its shadow is
+const FEET = { egg: 0.82, baby: 0.82, teen: 0.93, adult: 0.91, mythic: 0.89 };
+const SHADOW_WIDTH = { egg: '40%', baby: '50%', teen: '55%', adult: '60%', mythic: '65%' };
+
+function PetWithCosmetics({ design, state, stage, equipped, flip, animation, shadow, className = '' }) {
   const hat = equipped?.hat;
   const particle = equipped?.particle;
   const hatImg = hat && COSMETIC_IMG[hat.id];
@@ -438,7 +444,20 @@ function PetWithCosmetics({ design, state, stage, equipped, flip, animation, cla
       className={`relative inline-block ${className}`}
       style={flip ? { transform: 'scaleX(-1)' } : undefined}
     >
-      <div className="relative" style={{ animation, transformOrigin: '50% 90%' }}>
+      {shadow !== undefined && FEET[stage] && (
+        <span
+          aria-hidden
+          className="absolute inset-x-0 mx-auto rounded-[50%] bg-black/30 pointer-events-none"
+          style={{
+            width: SHADOW_WIDTH[stage], height: '7%', bottom: `${(1 - FEET[stage]) * 100 - 3.5}%`,
+            animation: shadow || undefined,
+          }}
+        />
+      )}
+      <div
+        className="relative"
+        style={{ animation, transformOrigin: '50% 90%', '--head': headSide(design, stage, state) }}
+      >
         {/* Particle effect — behind the pet, moves with it via the shared wrapper animation */}
         {particle && (
           particleImg ? (
@@ -606,34 +625,73 @@ function ThoughtBubble({ sceneRef, thinkers }) {
 
 /* Draws the pets and lets them live: see petLife.js for what they do and when.
  * Kept apart from the scene, so their every move doesn't redraw all of it. */
-function LivingPets({ pets, spots, celebratingId, pettedId, pettedKey, petName, onPetClick }) {
+function LivingPets({
+  sceneRef, pets, spots, places, messes, myId, celebratingId, pettedId, pettedKey, petName, onPetClick,
+}) {
   const [life, setLife] = useState({});
   const residents = pets.map(pet => ({
     id: pet.person_id,
     stage: pet.stage,
     state: stateFor(pet, pet.person_id === celebratingId, pettedId),
+    celebrating: pet.person_id === celebratingId,
   }));
-  const latest = useRef();
-  latest.current = { residents, spots };
+  const latest = useRef({});
+  Object.assign(latest.current, { residents, spots, places, messes, myId });
+  const tickRef = useRef();
 
   useLayoutEffect(() => {
     const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
-      const { residents: now, spots: places } = latest.current;
-      setLife(prev => step(prev, now, places, {
-        now: Date.now(), hour: new Date().getHours(), still: lessMotion.matches,
+      const { call, ...world } = latest.current;
+      latest.current.call = null;
+      const clock = new Date();
+      setLife(prev => step(prev, world.residents, world.spots, {
+        now: Date.now(),
+        hour: clock.getHours() + clock.getMinutes() / 60,
+        still: lessMotion.matches,
+        places: world.places,
+        messes: world.messes,
+        pointer: world.pointer,
+        call,
       }));
     };
+    tickRef.current = tick;
     tick();
     const id = setInterval(tick, 500);
     return () => clearInterval(id);
   }, []);
 
+  // The mouse over the scene, and a tap on the floor to call your pet over
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return undefined;
+    const inScene = (e) => {
+      const r = scene.getBoundingClientRect();
+      return { left: ((e.clientX - r.left) / r.width) * 100, top: ((e.clientY - r.top) / r.height) * 100 };
+    };
+    const onMove = (e) => { if (e.pointerType === 'mouse') latest.current.pointer = inScene(e); };
+    const onLeave = () => { latest.current.pointer = null; };
+    const onClick = (e) => {
+      if (e.target.closest('button, a, input, [data-pet]')) return;
+      const { places: cabin, myId: id } = latest.current;
+      latest.current.call = { id, ...standingPlace(inScene(e), cabin.length > 0), at: Date.now() };
+      tickRef.current();
+    };
+    scene.addEventListener('pointermove', onMove);
+    scene.addEventListener('pointerleave', onLeave);
+    scene.addEventListener('click', onClick);
+    return () => {
+      scene.removeEventListener('pointermove', onMove);
+      scene.removeEventListener('pointerleave', onLeave);
+      scene.removeEventListener('click', onClick);
+    };
+  }, [sceneRef]);
+
   return pets.map((pet, i) => {
     const me = life[pet.person_id];
     if (!me) return null; // first paint, before the first tick
-    const spot = spots[me.spot % spots.length];
+    const spot = positionOf(me, spots);
     const design = DESIGNS.includes(pet.pet_design) ? pet.pet_design : 'orange_black';
     const state = me.asleep ? 'sleep' : residents[i].state;
     const celebrating = pet.person_id === celebratingId;
@@ -670,9 +728,19 @@ function LivingPets({ pets, spots, celebratingId, pettedId, pettedKey, petName, 
               flip={isMirrored(design, pet.stage, state, me.facesLeft)}
               animation={(!celebrating && state !== 'petted' && actionAnimation(me))
                 || restAnimation(state, celebrating, i)}
+              shadow={(celebrating ? 'pet-shadow-hop 0.6s ease-in-out infinite' : shadowAnimation(me)) || ''}
               className={SPRITE_CLS}
             />
           </button>
+          {me.emote && (
+            <span
+              key={me.emoteAt}
+              className="absolute left-1/2 bottom-[88%] text-sm sm:text-lg leading-none pointer-events-none opacity-0
+                         animate-[pet-emote_1.8s_ease-out_forwards]"
+            >
+              {me.emote}
+            </span>
+          )}
           {me.asleep && (
             <span className="absolute -top-1 right-0 text-xs sm:text-base pointer-events-none animate-[pet-snore_3.5s_ease-in-out_infinite]">💤</span>
           )}
@@ -1046,6 +1114,14 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     ? Object.entries(household.shared.mess_counts).filter(([, v]) => v > 0)
     : [];
 
+  // Where the mess piles stand, and the places in the cabin (none with another background)
+  const messSpots = displaySpots
+    ? activeMessCategories.flatMap(([, count]) => Array(count).fill(0))
+      .map((_, i) => displaySpots.mess[i % displaySpots.mess.length])
+    : [];
+  const ownBackground = myPet?.equipped?.background?.id && COSMETIC_IMG[myPet.equipped.background.id];
+  const places = ownBackground ? [] : landmarks({ season: getCurrentSeason(), isDay, isRaining });
+
   if (!spotsLoaded) return <div className="text-gray-400 text-sm">Loading…</div>;
 
   /* ── Tab strip (House / Chat / Shop / Wardrobe) ───────────────────────────────── */
@@ -1219,8 +1295,12 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
               }
 
               <LivingPets
+                sceneRef={sceneRef}
                 pets={household.pets}
                 spots={displaySpots.pet}
+                places={places}
+                messes={messSpots}
+                myId={myPet?.person_id}
                 celebratingId={celebratingId}
                 pettedId={pettedId}
                 pettedKey={pettedKey}

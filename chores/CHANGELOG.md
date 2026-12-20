@@ -1,3 +1,16 @@
+## 0.11.0
+
+- Each pet has its own ways: some are busier, some more sociable, each has a favourite spot, and some go to bed up to 45 minutes earlier or later than the others
+- Pets go to places in the cabin and do something there: drink at the water bowl, warm up by the fire (not in summer, when it is out), watch the weather from the windowsill, roll on the rug, bask in the sunbeam on clear days, and nap in the pet bed
+- Pets go and sniff at mess piles, and do not like them
+- Pets walk over to play with each other. Sometimes it turns into tag: one runs off and the other runs after it
+- When a pet is petted the others nearby look over, and when someone finishes a chore they cheer
+- Pets turn to watch your mouse, and look up when it comes close
+- Tap the floor to call your pet over. If it is asleep, it stays asleep
+- Happy pets hop, the others waddle, and pets playing tag scurry. A shadow under each pet shrinks when it hops
+- At bedtime pets yawn, and some go to the pet bed first. Asleep they turn over now and then and dream. In the morning they stretch
+- Little symbols pop up over the pets' heads to show what they feel: a note when happy, a question when curious, a heart when they meet
+
 ## 0.10.0
 
 - The pets move around on their own. Each one picks what to do next: look the other way, stretch, hop, wiggle, tilt its head, shake itself, or hop across the room to another free pet spot. No two move in step any more

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actionAnimation, isMirrored, step } from './petLife.js';
+import {
+  actionAnimation, isMirrored, landmarks, personality, positionOf, shadowAnimation, standingPlace, step,
+} from './petLife.js';
 
 const SPOTS = [{ left: 10, top: 80 }, { left: 25, top: 75 }, { left: 60, top: 80 }, { left: 85, top: 70 }];
 const pet = (id, state = 'idle', stage = 'adult') => ({ id, state, stage });
@@ -13,11 +15,11 @@ function seeded(seed) {
 }
 
 /* Runs the pets for some minutes and calls `look` after every half second. */
-function live(pets, { minutes = 30, hour = 12, seed = 1, spots = SPOTS, still, life = {} } = {}, look = () => {}) {
+function live(pets, { minutes = 30, hour = 12, seed = 1, spots = SPOTS, still, life = {}, start = 0, ...world } = {}, look = () => {}) {
   const rng = seeded(seed);
-  for (let now = 0; now < minutes * 60_000; now += 500) {
+  for (let now = start; now < start + minutes * 60_000; now += 500) {
     const before = life;
-    life = step(life, pets, spots, { now, hour, still, rng });
+    life = step(life, pets, spots, { now, hour, still, rng, ...world });
     look(life, before, now);
   }
   return life;
@@ -56,13 +58,38 @@ test('with no free spot, or less motion asked for, nobody roams', () => {
 });
 
 test('pets sleep at night, unless they are happy', () => {
-  for (const [hour, asleep] of [[7, true], [8, false], [21, false], [22, true], [0, true]]) {
+  // each pet goes to bed up to 45 minutes before or after the others
+  for (const [hour, asleep] of [[6.5, true], [9, false], [21, false], [23, true], [0, true]]) {
     const life = live([pet('a'), pet('b', 'happy')], { minutes: 1, hour });
     assert.deepEqual([life.a.asleep, life.b.asleep], [asleep, false], `${hour}:00`);
   }
 });
 
-test('a touch wakes a pet for a minute', () => {
+test('at bedtime a pet yawns before it falls asleep, and stretches in the morning', () => {
+  const seen = [];
+  let life = live([pet('a')], { minutes: 1, hour: 20 });
+  life = live([pet('a')], { minutes: 1, hour: 23.5, life, start: 60_000 }, (now) => {
+    if (now.a.action && !seen.includes(now.a.action)) seen.push(now.a.action);
+  });
+  assert.ok(life.a.asleep);
+  assert.ok(seen.includes('yawn'), seen.join());
+  life = live([pet('a')], { minutes: 1, hour: 10, life, start: 120_000 }, (now, before) => {
+    if (before.a.asleep && !now.a.asleep) assert.deepEqual([now.a.action, now.a.emote], ['stretch', '☀️']);
+  });
+  assert.equal(life.a.asleep, false);
+});
+
+test('sleepers turn over and dream', () => {
+  let turns = 0;
+  let dreams = 0;
+  live([pet('a')], { minutes: 20, hour: 2 }, (life, before) => {
+    if (life.a.action === 'turn' && before.a?.action !== 'turn') turns += 1;
+    if (life.a.emoteAt !== before.a?.emoteAt) dreams += 1;
+  });
+  assert.ok(turns > 5 && dreams > 3, `${turns} ${dreams}`);
+});
+
+test('a touch wakes a pet for a minute, and the others look over', () => {
   const at = (life, state, now) => step(life, [pet('a', state)], SPOTS, { now, hour: 23, rng: () => 0.5 });
   let life = at({}, 'idle', 0);
   assert.equal(life.a.asleep, true);
@@ -73,6 +100,18 @@ test('a touch wakes a pet for a minute', () => {
   // it may be in the middle of something, but is asleep soon after
   life = live([pet('a')], { hour: 23, life: { a: { ...life.a, awakeUntil: 0 } } });
   assert.equal(life.a.asleep, true);
+});
+
+test('the others look over when a pet is touched, and cheer for a finished chore', () => {
+  const pets = [pet('a'), pet('b'), pet('c', 'sad')];
+  const SPOTS = [{ left: 10, top: 80 }, { left: 25, top: 75 }, { left: 40, top: 80 }];
+  let life = step({}, pets, SPOTS, { now: 0, hour: 12, rng: () => 0.5 });
+  life = { ...life, b: { ...life.b, until: 99_999 } };
+  const touched = step(life, [pet('a', 'petted'), pet('b'), pet('c', 'sad')], SPOTS, { now: 500, hour: 12, rng: () => 0.5 });
+  assert.deepEqual([touched.b.action, touched.b.emote, touched.b.facesLeft], ['tilt', '❗', true]);
+  assert.deepEqual([touched.c.action, touched.c.emote], ['look', undefined]);
+  const cheered = step(life, [{ ...pet('a', 'happy'), celebrating: true }, pet('b'), pet('c', 'sad')], SPOTS, { now: 500, hour: 12, rng: () => 0.5 });
+  assert.deepEqual([cheered.b.action, cheered.b.emote], ['hop', '🎉']);
 });
 
 test('neighbours greet each other face to face', () => {
@@ -106,9 +145,133 @@ test('sprites drawn facing left are mirrored the other way round', () => {
 test('every action has its keyframes', () => {
   const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
   const seen = new Set();
-  live([pet('a', 'happy'), pet('b'), pet('c', 'sad'), pet('d', 'idle', 'egg')], { minutes: 120 }, (life) => {
-    Object.values(life).forEach(l => l.action && seen.add(actionAnimation(l).split(' ')[0]));
-  });
-  assert.ok(seen.size >= 8, [...seen].join());
+  const pets = [pet('a', 'happy'), pet('b'), pet('c', 'sad'), pet('d', 'idle', 'egg'), pet('e')];
+  for (const hour of [12, 21.5, 23]) {
+    live(pets, { minutes: 120, hour, places: CABIN, messes: [{ left: 40, top: 60 }] }, (life) => {
+      Object.values(life).forEach(l => l.action && seen.add(actionAnimation(l).split(' ')[0]));
+    });
+  }
+  assert.ok(seen.size >= 20, [...seen].join());
+  seen.add('pet-shadow-hop');
   for (const name of seen) assert.ok(css.includes(`@keyframes ${name} `), name);
+});
+
+const CABIN = landmarks({ season: 'winter', isDay: true, isRaining: false });
+
+test('the cabin has its places, the fire is out in summer, and the sun only shines by day', () => {
+  assert.deepEqual(CABIN.map(p => p.key), ['bowl', 'bed', 'window', 'rug', 'fire', 'sun']);
+  assert.deepEqual(landmarks({ season: 'summer', isDay: false, isRaining: false }).map(p => p.key), ['bowl', 'bed', 'window', 'rug']);
+  assert.equal(landmarks({ season: 'summer', isDay: true, isRaining: true }).find(p => p.key === 'window').then[0].emote, '🌧️');
+});
+
+test('every pet has its own, lasting ways', () => {
+  assert.deepEqual(personality('person.anna'), personality('person.anna'));
+  const all = ['person.a', 'person.b', 'person.c', 'person.d', 'person.e', 'person.f'].map(personality);
+  assert.ok(new Set(all.map(t => t.favorite)).size > 1);
+  for (const t of all) {
+    assert.ok(t.energy >= 0.75 && t.energy <= 1.25 && Math.abs(t.sleepy) <= 45);
+  }
+});
+
+test('pets go to the places in the cabin and do what one does there', () => {
+  const done = new Map();
+  live([pet('a'), pet('b')], { minutes: 120, places: CABIN }, (life, before) => {
+    for (const id of ['a', 'b']) {
+      const me = life[id];
+      const arrived = before[id]?.action === 'walk' && me.action !== 'walk';
+      if (!arrived || !me.at || !CABIN.some(p => p.key === me.at.key)) continue;
+      const place = CABIN.find(p => p.key === me.at.key);
+      if (place.key === 'bed') assert.ok(me.asleep && me.nap);
+      else {
+        assert.equal(me.action, place.then[0].action, place.key);
+        assert.equal(me.facesLeft, place.facesLeft, place.key);
+      }
+      done.set(place.key, (done.get(place.key) || 0) + 1);
+    }
+    // two pets never share a place
+    if (life.a.at && life.b.at && life.a.at.key !== 'friend' && life.b.at.key !== 'friend') {
+      assert.notEqual(life.a.at.key, life.b.at.key);
+    }
+  });
+  assert.equal(done.size, CABIN.length, [...done.keys()].join());
+});
+
+test('a nap in the bed ends with a stretch', () => {
+  let naps = 0;
+  live([pet('a')], { minutes: 240, places: CABIN, seed: 3 }, (life, before) => {
+    if (before.a?.nap && !life.a.asleep) {
+      naps += 1;
+      assert.equal(life.a.action, 'stretch');
+    }
+  });
+  assert.ok(naps > 0);
+});
+
+test('pets go and sniff at a mess, and do not like it', () => {
+  const mess = { left: 40, top: 60 };
+  let visits = 0;
+  live([pet('a')], { minutes: 60, messes: [mess] }, (life, before) => {
+    if (life.a.action === 'sniff' && before.a.action === 'walk' && before.a.at?.key === 'mess') {
+      visits += 1;
+      const at = positionOf(life.a, SPOTS);
+      assert.equal(Math.abs(at.left - mess.left), 7);
+      assert.equal(life.a.facesLeft, mess.left < at.left);
+    }
+    if (before.a?.action === 'sniff' && before.a.queue[0]?.action === 'shake' && life.a.action !== 'sniff') {
+      assert.deepEqual([life.a.action, life.a.emote], ['shake', '💢']);
+    }
+  });
+  assert.ok(visits > 3, `${visits}`);
+});
+
+test('friends play tag: one runs off, the other runs after it', () => {
+  let chases = 0;
+  live([pet('a', 'happy'), pet('b', 'happy')], { minutes: 60 }, (life, before) => {
+    for (const [runner, chaser] of [['a', 'b'], ['b', 'a']]) {
+      if (life[runner].gait === 'scurry' && life[runner].action === 'walk' && before[runner]?.action !== 'walk') {
+        assert.equal(life[runner].emote, '❗');
+        assert.deepEqual(life[chaser].queue, [{ action: 'follow', with: runner }]);
+        chases += 1;
+      }
+    }
+  });
+  assert.ok(chases > 2, `${chases}`);
+});
+
+test('pets watch the mouse, and one it comes close to looks up once', () => {
+  const pointer = { left: 20, top: 78 }; // just right of the pet at 10, 80
+  const pets = [pet('a')];
+  let life = { a: { ...step({}, pets, SPOTS, { now: 0, hour: 12 }).a, facesLeft: true } };
+  life = step(life, pets, SPOTS, { now: 500, hour: 12, pointer });
+  assert.deepEqual([life.a.action, life.a.emote, life.a.facesLeft], ['tilt', '❗', false]);
+  life = live(pets, { minutes: 1, pointer, life, start: 1000 }, (now) => {
+    assert.notEqual(now.a.action, 'walk');
+  });
+  assert.equal(life.a.emote, '❗');
+});
+
+test('a tap on the floor calls the pet over, unless it is asleep', () => {
+  const call = { id: 'a', left: 50, top: 70, at: 1 };
+  let life = step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 12 });
+  life = step(life, [pet('a'), pet('b')], SPOTS, { now: 500, hour: 12, call });
+  assert.deepEqual([life.a.action, life.a.at.left, life.a.at.top, life.a.emote], ['walk', 50, 70, '❗']);
+  assert.equal(step(life, [pet('a'), pet('b')], SPOTS, { now: 1000, hour: 12, call }).a.until, life.a.until);
+  // nobody named: the nearest one comes
+  const nearest = step(life, [pet('a'), pet('b')], SPOTS, { now: 1000, hour: 12, call: { id: null, left: 30, top: 75, at: 2 } });
+  assert.deepEqual(nearest.b.at, { left: 30, top: 75, key: 'call' });
+  const night = step({}, [pet('a')], SPOTS, { now: 0, hour: 23 });
+  assert.equal(step(night, [pet('a')], SPOTS, { now: 500, hour: 23, call }).a.emote, '💤');
+});
+
+test('a hop lifts the shadow with it', () => {
+  assert.equal(shadowAnimation({ action: 'walk', gait: 'hop', steps: 3 }), 'pet-shadow-hop 450ms ease-in-out 3');
+  assert.equal(shadowAnimation({ action: 'walk', gait: 'waddle', steps: 3 }), null);
+  assert.equal(shadowAnimation({ action: 'look' }), null);
+});
+
+test('a pet called to a wall stands on the floor below it, or in the loft or on the sill', () => {
+  assert.deepEqual(standingPlace({ left: 50, top: 40 }, true), { left: 50, top: 62 });
+  assert.deepEqual(standingPlace({ left: 60, top: 15 }, true), { left: 60, top: 24 });
+  assert.deepEqual(standingPlace({ left: 20, top: 45 }, true), { left: 20, top: 50 });
+  assert.deepEqual(standingPlace({ left: 99, top: 99 }, false), { left: 96, top: 97 });
 });

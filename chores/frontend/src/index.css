@@ -370,6 +370,85 @@
   40%  { opacity: 0.9; }
   100% { transform: translateY(-70%) scale(1.1); opacity: 0; }
 }
+/* Leaning forward: --head is 1 when the head is on the right of the picture, -1 on the left */
+@keyframes pet-waddle {
+  0%   { transform: rotate(-5deg) translateY(0); }
+  50%  { transform: rotate(0) translateY(-5%); }
+  100% { transform: rotate(5deg) translateY(0); }
+}
+@keyframes pet-scurry {
+  0%,100% { transform: translateY(0) scale(1.04, 0.96); }
+  50%     { transform: translateY(-7%) scale(0.97, 1.03); }
+}
+@keyframes pet-shadow-hop {
+  0%,15%,85%,100% { transform: scale(1); opacity: 1; }
+  50%             { transform: scale(0.6); opacity: 0.5; }
+}
+@keyframes pet-dance {
+  0%,25%,50%,75%,100% { transform: translateY(0) rotate(0) scale(1.05, 0.95); }
+  12.5%   { transform: translateY(-10%) rotate(-8deg); }
+  37.5%   { transform: translateY(-10%) rotate(8deg); }
+  62.5%   { transform: translateY(-10%) rotate(-8deg); }
+  87.5%   { transform: translateY(-14%) rotate(0) scale(0.95, 1.06); }
+}
+@keyframes pet-spin {
+  0%,20%,50%,70%,100% { transform: scaleX(1); }
+  25%,45%,75%,95%     { transform: scaleX(-1); }
+}
+@keyframes pet-sniff {
+  0%,100% { transform: rotate(0) translateY(0); }
+  20%,80% { transform: rotate(calc(var(--head) * 7deg)) translateY(3%); }
+  35%,55% { transform: rotate(calc(var(--head) * 10deg)) translateY(4%); }
+  45%,65% { transform: rotate(calc(var(--head) * 6deg)) translateY(3%); }
+}
+@keyframes pet-drink {
+  0%,100%     { transform: rotate(0) translateY(0); }
+  15%,40%,65% { transform: rotate(calc(var(--head) * 11deg)) translateY(5%); }
+  28%,53%,78% { transform: rotate(calc(var(--head) * 6deg)) translateY(3%); }
+}
+@keyframes pet-scratch {
+  0%,100%         { transform: rotate(0); }
+  10%,30%,50%,70% { transform: rotate(-3deg) translateX(-1%); }
+  20%,40%,60%,80% { transform: rotate(2deg) translateX(1%); }
+}
+@keyframes pet-sit {
+  0%,100% { transform: scale(1, 1); }
+  15%,85% { transform: scale(1.06, 0.92); }
+}
+@keyframes pet-yawn {
+  0%,100% { transform: scale(1, 1); }
+  35%,55% { transform: scale(0.94, 1.1) rotate(calc(var(--head) * -4deg)); }
+  75%     { transform: scale(1.05, 0.94); }
+}
+@keyframes pet-warm {
+  0%,100% { transform: scale(1.04, 0.95) rotate(0); }
+  25%     { transform: scale(1.04, 0.95) rotate(-2deg); }
+  50%     { transform: scale(1.02, 0.97) rotate(0); }
+  75%     { transform: scale(1.04, 0.95) rotate(2deg); }
+}
+@keyframes pet-watch {
+  0%,100% { transform: rotate(0) translateY(0); }
+  10%,45% { transform: rotate(-4deg) translateY(-2%); }
+  55%,90% { transform: rotate(3deg) translateY(-2%); }
+}
+@keyframes pet-roll {
+  0%,100% { transform: rotate(0); }
+  20%     { transform: rotate(-25deg) translateY(4%); }
+  40%     { transform: rotate(20deg) translateY(4%); }
+  60%     { transform: rotate(-18deg) translateY(4%); }
+  80%     { transform: rotate(10deg) translateY(2%); }
+}
+@keyframes pet-turn {
+  0%,100% { transform: scale(1, 1); }
+  40%     { transform: scale(1.05, 0.9); }
+}
+@keyframes pet-emote {
+  0%   { transform: translate(-50%, 20%) scale(0.3); opacity: 0; }
+  12%  { transform: translate(-50%, -10%) scale(1.2); opacity: 1; }
+  22%  { transform: translate(-50%, 0) scale(1); }
+  80%  { transform: translate(-50%, -20%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -45%) scale(0.9); opacity: 0; }
+}
 @keyframes heart-float {
   0%   { transform: translateY(0) scale(0.6);  opacity: 0; }
   15%  { transform: translateY(-6px) scale(1.2); opacity: 1; }

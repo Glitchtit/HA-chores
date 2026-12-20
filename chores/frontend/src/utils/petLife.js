@@ -4,124 +4,435 @@
 const BEDTIME = 22;
 const MORNING = 8; // the same hours as AWAKE_HOURS in pet_brain.py
 const AWAKE_AFTER_TOUCH_MS = 60_000;
-const HOP_MS = 450;
-const HOP_LENGTH = 5; // percent of the scene's width
-const NEARBY = 22;
+const NEARBY = 22;    // percent of the scene: close enough to greet
+const NOTICE = 12;    // the pointer this close catches a pet's eye
+const WATCHING = 40;  // and this close makes it turn to look
+const REACT = 45;     // how far a touch or a cheer is noticed
 
-// How long each action takes. The keyframes are `pet-<action>` in index.css.
+// How a pet gets somewhere: ms per step, and percent of the scene per step
+const GAITS = {
+  hop:    { ms: 450, length: 5 },
+  waddle: { ms: 400, length: 3 },
+  scurry: { ms: 220, length: 4 },
+};
+
+// How long each action takes. The keyframes are `pet-<action>` in index.css,
+// unless KEYFRAMES names others.
 const ACTION_MS = {
-  look: 500, stretch: 1400, wiggle: 900, tilt: 1800, shake: 600, hop: 2 * HOP_MS,
-  sigh: 2400, rock: 1800, wobble: 900,
+  look: 500, stretch: 1400, wiggle: 900, tilt: 1800, shake: 600, hop: 900,
+  sigh: 2400, rock: 1800, wobble: 900, yawn: 2200, sniff: 1600, scratch: 1000,
+  spin: 1200, dance: 1800, sit: 4000, drink: 2600, warm: 7000, bask: 7000,
+  watch: 5000, roll: 2000, turn: 800,
 };
+const KEYFRAMES = { bask: 'warm' };
 
-// An action listed twice is twice as likely. `pause` is the rest in between, in ms.
+/* An action listed twice is twice as likely. `pause` is the rest in between,
+ * in ms. `plans` weighs what to do next: fidget in place, roam to a free spot,
+ * visit a place in the cabin, inspect a mess, go and play with someone, or
+ * greet a neighbour. */
 const ROUTINES = {
-  happy: { pause: [2000, 5000], actions: ['hop', 'hop', 'wiggle', 'look', 'stretch', 'tilt', 'roam', 'roam'] },
-  idle:  { pause: [4000, 10000], actions: ['look', 'look', 'stretch', 'tilt', 'wiggle', 'hop', 'shake', 'roam'] },
-  sad:   { pause: [9000, 18000], actions: ['sigh', 'sigh', 'look'] },
-  egg:   { pause: [5000, 12000], actions: ['rock', 'rock', 'wobble'] },
+  happy: {
+    pause: [2000, 5000], gait: 'hop',
+    fidgets: ['hop', 'hop', 'wiggle', 'look', 'stretch', 'tilt', 'dance', 'spin', 'scratch'],
+    plans: { fidget: 5, roam: 2, visit: 1.5, mess: 0.5, play: 2, greet: 2 },
+  },
+  idle: {
+    pause: [4000, 10000], gait: 'waddle',
+    fidgets: ['look', 'look', 'stretch', 'tilt', 'wiggle', 'hop', 'shake', 'sniff', 'scratch', 'sit'],
+    plans: { fidget: 6, roam: 1, visit: 2, mess: 1, play: 0.7, greet: 1.2 },
+  },
+  sad: { pause: [9000, 18000], fidgets: ['sigh', 'sigh', 'look', 'sit'], plans: { fidget: 1 } },
+  egg: { pause: [5000, 12000], fidgets: ['rock', 'rock', 'wobble'], plans: { fidget: 1 } },
 };
 
-const routineOf = (pet) => ROUTINES[pet.stage === 'egg' ? 'egg' : pet.state];
+// Some fidgets come with a little symbol over the head: [symbol, how often]
+const FIDGET_EMOTES = {
+  hop: ['♪', 0.3], dance: ['♪', 1], look: ['❓', 0.15], yawn: ['🥱', 1],
+  sigh: ['☁️', 0.4], wobble: ['✨', 0.2], scratch: ['💦', 0.2],
+};
+const DREAMS = ['🦐', '🪱', '✨', '💕'];
+
+const distance = (a, b) => Math.hypot(a.left - b.left, (a.top - b.top) * 0.75); // the scene is 4:3
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+const routineOf = (pet) => ROUTINES[pet.stage === 'egg' ? 'egg' : pet.state] || ROUTINES.idle;
+const social = (pet) => pet.stage !== 'egg' && (pet.state === 'idle' || pet.state === 'happy');
+
+/* Things in the cabin a pet can go to, and what it does there. The cabin is
+ * drawn the same in every season; positions are where the feet go, in percent
+ * of the scene. */
+export function landmarks({ season, isDay, isRaining }) {
+  const outside = isRaining ? '🌧️' : !isDay ? '🌙'
+    : { winter: '❄️', autumn: '🍂', spring: '🌸', summer: '🦋' }[season];
+  return [
+    { key: 'bowl',   left: 68, top: 96, facesLeft: false, then: [{ action: 'drink', emote: '💧' }] },
+    { key: 'bed',    left: 91, top: 93, facesLeft: true,  then: [{ action: 'nap' }] },
+    { key: 'window', left: 22, top: 50, facesLeft: true,  then: [{ action: 'watch', emote: outside }] },
+    { key: 'rug',    left: 14, top: 90, facesLeft: false, then: [{ action: 'roll' }, { action: 'sit', emote: '😌' }] },
+    // the fire is out in summer
+    season !== 'summer'
+      && { key: 'fire', left: 81, top: 68, facesLeft: false, then: [{ action: 'warm', emote: '🔥' }] },
+    isDay && !isRaining
+      && { key: 'sun', left: 50, top: 75, facesLeft: false, then: [{ action: 'bask', emote: '☀️' }] },
+  ].filter(Boolean);
+}
+const PLACE_KEYS = ['bowl', 'bed', 'window', 'rug', 'fire', 'sun'];
+
+/* Where a pet called to `point` stands: in the cabin that is on the floor, the
+ * windowsill or up in the loft, never on a wall. */
+export function standingPlace({ left, top }, cabin) {
+  const x = clamp(left, 4, 96);
+  if (!cabin) return { left: x, top: clamp(top, 40, 97) };
+  if (top < 32 && x > 38 && x < 80) return { left: x, top: 24 }; // the loft
+  if (top < 56 && x > 12 && x < 31) return { left: x, top: 50 }; // the windowsill
+  return { left: x, top: clamp(top, 62, 97) };
+}
+
+/* Each pet is a little different, and always the same: the traits come from
+ * its id. */
+export function personality(id) {
+  let h = 2166136261; // FNV-1a
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  // mix, so ids that differ in one letter still differ in every trait
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  const trait = (n) => ((h >>> (n * 8)) & 255) / 255;
+  return {
+    energy: 0.75 + trait(0) * 0.5,             // > 1: shorter pauses
+    social: 0.5 + trait(1),                    // > 1: plays and greets more
+    sleepy: Math.round((trait(2) - 0.5) * 90), // minutes earlier to bed, and up
+    favorite: PLACE_KEYS[Math.floor(trait(3) * PLACE_KEYS.length) % PLACE_KEYS.length],
+  };
+}
 
 // Stages drawn facing left; the others face right.
 const DRAWN_FACING_LEFT = {
   orange_black: ['baby'],
   blue_black: ['baby', 'teen', 'adult'],
 };
+const drawnLeft = (design, stage, state) =>
+  state !== 'sad' && state !== 'sleep' && DRAWN_FACING_LEFT[design].includes(stage);
 
 /* Whether to mirror a sprite to make the pet face the way it should. The sad
  * sprite is shared by all stages, and it and the sleeping ones face right. */
 export function isMirrored(design, stage, state, facesLeft) {
-  const drawnLeft = state !== 'sad' && state !== 'sleep' && DRAWN_FACING_LEFT[design].includes(stage);
-  return facesLeft !== drawnLeft;
+  return facesLeft !== drawnLeft(design, stage, state);
 }
+
+/* 1 when the head is on the right of the picture, -1 when on the left:
+ * keyframes that lean forward read it as --head. */
+export const headSide = (design, stage, state) => (drawnLeft(design, stage, state) ? -1 : 1);
 
 /* CSS `animation` for what the pet is doing now, or null when it is just standing. */
-export function actionAnimation({ action, hops }) {
+export function actionAnimation({ action, gait, steps }) {
   if (!action) return null;
-  if (action === 'roam' || action === 'hop') return `pet-hop ${HOP_MS}ms ease-in-out ${hops || 2}`;
-  return `pet-${action} ${ACTION_MS[action]}ms ease-in-out`;
+  if (action === 'walk') {
+    const { ms } = GAITS[gait];
+    if (gait === 'waddle') return `pet-waddle ${ms}ms ease-in-out ${steps} alternate`;
+    if (gait === 'scurry') return `pet-scurry ${ms}ms linear ${steps}`;
+    return `pet-hop ${ms}ms ease-in-out ${steps}`;
+  }
+  if (action === 'hop') return `pet-hop ${GAITS.hop.ms}ms ease-in-out 2`;
+  return `pet-${KEYFRAMES[action] || action} ${ACTION_MS[action]}ms ease-in-out`;
 }
 
-/* How long a roaming pet is on its way, in ms; 0 when it is not going anywhere. */
-export const tripMs = ({ action, hops }) => (action === 'roam' ? hops * HOP_MS : 0);
+/* The shadow shrinks while the pet is in the air. */
+export function shadowAnimation({ action, gait, steps }) {
+  const hops = action === 'hop' ? 2 : action === 'dance' ? 4
+    : action === 'walk' && gait !== 'waddle' ? steps : 0;
+  if (!hops) return null;
+  const { ms } = GAITS[action === 'walk' ? gait : 'hop'];
+  return `pet-shadow-hop ${ms}ms ease-in-out ${hops}`;
+}
+
+/* How long a walking pet is on its way, in ms; 0 when it is not going anywhere. */
+export const tripMs = ({ action, gait, steps }) => (action === 'walk' ? steps * GAITS[gait].ms : 0);
+
+/* Where a pet stands: a place it went to, or its spot. */
+export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
+
 
 /* The next moment in the pets' life. Returns `life` itself when nothing changed.
  *
- * life:  { [id]: { spot, facesLeft, action, hops, asleep, awakeUntil, until } }
- * pets:  [{ id, stage, state }], state as in the sprites (idle, happy, sad, petted)
- * spots: [{ left, top }] in percent of the scene
+ * life:    { [id]: { spot, at, facesLeft, action, ... } }, as step returned it
+ * pets:    [{ id, stage, state, celebrating }], state as in the sprites
+ *          (idle, happy, sad, petted)
+ * spots:   [{ left, top }] in percent of the scene
+ * places:  landmarks() of the room, or [] when it is not the cabin
+ * messes:  [{ left, top }] of the mess piles
+ * pointer: { left, top } of the mouse over the scene, or null
+ * call:    { id, left, top, at } when someone tapped the floor to call a pet;
+ *          an unknown id calls the nearest pet awake
  * `still` keeps them in place, for people who asked for less motion. */
-export function step(life, pets, spots, { now, hour, still = false, rng = Math.random }) {
+export function step(life, pets, spots, {
+  now, hour, still = false, rng = Math.random, places = [], messes = [], pointer = null, call = null,
+}) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
-  const rest = (pet) => {
-    const [min, max] = (routineOf(pet) || ROUTINES.idle).pause;
-    return now + min + rng() * (max - min);
+  const between = (min, max) => min + rng() * (max - min);
+  const traits = Object.fromEntries(pets.map(p => [p.id, personality(p.id)]));
+  const rest = (pet, asleep) => {
+    if (asleep) return now + between(20_000, 60_000);
+    const [min, max] = routineOf(pet).pause;
+    return now + between(min, max) / traits[pet.id].energy;
   };
+
   const next = {};
   pets.forEach((pet, i) => {
     next[pet.id] = life[pet.id] || {
-      spot: i, facesLeft: i % 2 === 1, action: null, asleep: false, awakeUntil: 0, until: rest(pet),
+      spot: i, at: null, facesLeft: i % 2 === 1, action: null, queue: [], asleep: false,
+      awakeUntil: 0, until: rest(pet, false),
     };
   });
+  const byId = Object.fromEntries(pets.map(p => [p.id, p]));
   const change = (id, patch) => { next[id] = { ...next[id], ...patch }; };
-  const spotIndex = (id) => next[id].spot % spots.length;
-  const spotOf = (id) => spots[spotIndex(id)];
-  const night = hour >= BEDTIME || hour < MORNING;
+  const posOf = (id) => positionOf(next[id], spots);
+  const say = (emote) => (emote ? { emote, emoteAt: now } : {});
+  const doing = (action) => ({ action, until: now + ACTION_MS[action] });
+  const facing = (id, target) => target.left < posOf(id).left;
+  const free = (id) => !next[id].asleep && !next[id].action;
 
+  const freeSpots = (id) => {
+    const taken = new Set(pets.filter(p => p.id !== id).map(p => next[p.id].spot % spots.length));
+    if (!next[id].at) taken.add(next[id].spot % spots.length);
+    return spots.map((_, i) => i).filter(i => !taken.has(i));
+  };
+  const freePlaces = (id) => places.filter(place => pets.every(p => p.id === id
+    || (next[p.id].at?.key !== place.key && distance(posOf(p.id), place) > 6)));
+
+  /* Sets off for `to`: a spot as { spot: index }, or a position. */
+  const walk = (id, to, gait, extra = {}) => {
+    const from = posOf(id);
+    const dest = to.spot !== undefined ? spots[to.spot] : to;
+    const steps = Math.max(2, Math.round(distance(from, dest) / GAITS[gait].length));
+    change(id, {
+      action: 'walk', gait, steps, queue: [], until: now + steps * GAITS[gait].ms,
+      facesLeft: dest.left === from.left ? next[id].facesLeft : dest.left < from.left,
+      ...(to.spot !== undefined
+        ? { spot: to.spot, at: null }
+        : { at: { left: dest.left, top: dest.top, key: to.key } }),
+      ...extra,
+    });
+  };
+
+  /* Starts the next thing from a queue: an action, or one of the special ones. */
+  const begin = (id, item, queue) => {
+    const { action, emote, with: other, ...extra } = item;
+    const pet = byId[id];
+    if (action === 'sleep' || action === 'nap') {
+      const nap = action === 'nap';
+      change(id, {
+        asleep: true, nap, settling: false, action: null, queue: [],
+        napUntil: nap ? now + between(30_000, 90_000) : 0, until: rest(pet, true),
+      });
+      return;
+    }
+    if (action === 'greet') {
+      if (!byId[other] || !free(other)) {
+        change(id, { ...doing('look'), queue, ...say('❓') });
+        return;
+      }
+      const otherIsLeft = facing(id, posOf(other));
+      const hop = doing('hop');
+      const spot = rng() < 0.35 ? pick(freeSpots(other)) : undefined;
+      if (spot === undefined) {
+        change(id, { ...hop, facesLeft: otherIsLeft, queue, ...say('💕') });
+        change(other, { ...hop, facesLeft: !otherIsLeft, queue: [] });
+        return;
+      }
+      // tag: the other one runs off, and this one runs after it a moment later
+      change(id, {
+        ...hop, until: hop.until + 600, facesLeft: otherIsLeft,
+        queue: [{ action: 'follow', with: other }], ...say('💕'),
+      });
+      change(other, { ...hop, facesLeft: !otherIsLeft, queue: [{ action: 'flee', spot }] });
+      return;
+    }
+    if (action === 'flee') {
+      const open = freeSpots(id);
+      if (!open.length) change(id, { ...doing('look'), queue });
+      else walk(id, { spot: open.includes(extra.spot) ? extra.spot : pick(open) }, 'scurry', say('❗'));
+      return;
+    }
+    if (action === 'follow') {
+      const there = posOf(other);
+      const side = posOf(id).left < there.left ? -1 : 1;
+      walk(id, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'hop',
+        { queue: [{ action: 'wiggle', emote: '♪' }] });
+      return;
+    }
+    change(id, { ...doing(action), queue, ...extra, ...say(emote) });
+  };
+
+  /* What a pet with nothing to do does next. */
+  const decide = (pet, watched) => {
+    const id = pet.id;
+    const me = next[id];
+    const routine = routineOf(pet);
+    const t = traits[id];
+    const w = routine.plans;
+    const options = []; // [weight, plan]
+    const plan = (weight, run) => { if (weight > 0) options.push([weight, run]); };
+    const untilBed = (BEDTIME - (hour + t.sleepy / 60) + 48) % 24;
+    const evening = untilBed < 1.5 && pet.state !== 'happy';
+
+    plan(w.fidget, () => {
+      const action = evening && rng() < 0.3 ? 'yawn' : pick(routine.fidgets);
+      const [emote, chance] = FIDGET_EMOTES[action] || [];
+      change(id, {
+        ...doing(action),
+        facesLeft: action === 'look' ? !me.facesLeft : me.facesLeft,
+        ...(emote && rng() < chance ? say(emote) : {}),
+      });
+    });
+
+    const gait = routine.gait;
+    if (gait && !watched) {
+      const open = freeSpots(id);
+      if (open.length) plan(w.roam * (me.at ? 4 : 1), () => walk(id, { spot: pick(open) }, gait));
+
+      const placesFree = freePlaces(id).filter(place => place.key !== me.at?.key);
+      if (placesFree.length) plan(w.visit, () => {
+        const raining = places.some(p => p.then[0].emote === '🌧️');
+        const weights = placesFree.map(place => (place.key === t.favorite ? 3 : 1)
+          * (place.key === 'window' && raining ? 3 : 1)
+          * (evening && (place.key === 'bed' || place.key === 'fire') ? 3 : 1));
+        let r = rng() * weights.reduce((a, b) => a + b, 0);
+        const place = placesFree.find((_, i) => (r -= weights[i]) < 0) || placesFree[0];
+        walk(id, place, gait, { queue: place.then.map(item => ({ ...item, facesLeft: place.facesLeft })) });
+      });
+
+      if (messes.length) plan(w.mess, () => {
+        const mess = pick(messes);
+        const side = posOf(id).left < mess.left ? -1 : 1;
+        const left = clamp(mess.left + side * 7, 3, 97);
+        walk(id, { left, top: mess.top, key: 'mess' }, gait, {
+          queue: [{ action: 'sniff', facesLeft: mess.left < left }, { action: 'shake', emote: '💢' }],
+        });
+      });
+
+      const friends = pets.filter(p => p !== pet && social(p) && free(p.id) && !next[p.id].settling);
+      if (social(pet) && friends.length) plan(w.play * t.social, () => {
+        const friend = pick(friends);
+        const there = posOf(friend.id);
+        const side = posOf(id).left < there.left ? -1 : 1;
+        walk(id, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, gait, {
+          queue: [{ action: 'greet', with: friend.id }],
+        });
+      });
+    }
+
+    const neighbour = social(pet) && pets.find(p => p !== pet && social(p) && free(p.id)
+      && !next[p.id].settling && distance(posOf(p.id), posOf(id)) < NEARBY);
+    if (neighbour) plan(w.greet * t.social, () => begin(id, { action: 'greet', with: neighbour.id }, []));
+
+    let r = rng() * options.reduce((sum, [weight]) => sum + weight, 0);
+    (options.find(([weight]) => (r -= weight) < 0) || options[0])[1]();
+  };
+
+  // A touch or a cheer: everyone near enough turns to look
+  const reactTo = (source, emote, action) => {
+    if (still) return;
+    for (const pet of pets) {
+      if (pet.id === source || !free(pet.id) || next[pet.id].settling) continue;
+      if (distance(posOf(pet.id), posOf(source)) > REACT) continue;
+      if (pet.stage === 'egg') change(pet.id, doing('wobble'));
+      else if (pet.state === 'sad') change(pet.id, { ...doing('look'), facesLeft: facing(pet.id, posOf(source)) });
+      else change(pet.id, { ...doing(action), facesLeft: facing(pet.id, posOf(source)), ...say(emote) });
+    }
+  };
   for (const pet of pets) {
     const me = next[pet.id];
+    const petted = pet.state === 'petted';
+    const celebrating = !!pet.celebrating;
+    if (petted === !!me.petted && celebrating === !!me.celebrating) continue;
+    change(pet.id, { petted, celebrating });
+    if (petted && !me.petted) reactTo(pet.id, '❗', 'tilt');
+    if (celebrating && !me.celebrating) reactTo(pet.id, '🎉', 'hop');
+  }
+
+  // Someone tapped the floor
+  if (call && !still) {
+    const nearest = pets.filter(p => !next[p.id].asleep && p.stage !== 'egg')
+      .sort((a, b) => distance(posOf(a.id), call) - distance(posOf(b.id), call))[0];
+    const callee = byId[call.id] || nearest;
+    if (callee && next[callee.id].calledAt !== call.at) {
+      const id = callee.id;
+      if (next[id].asleep) change(id, { calledAt: call.at, ...say('💤') });
+      else if (callee.stage === 'egg') change(id, { calledAt: call.at, ...doing('rock'), ...say('❗') });
+      else walk(id, { left: call.left, top: call.top, key: 'call' }, callee.state === 'happy' ? 'hop' : 'waddle', {
+        calledAt: call.at, settling: false, ...say('❗'),
+        queue: [{ action: 'look' }, { action: 'wiggle', emote: '💕' }],
+      });
+    }
+  }
+
+  for (const pet of pets) {
+    const id = pet.id;
+    let me = next[id];
     if (pet.state === 'petted') {
-      change(pet.id, { asleep: false, awakeUntil: now + AWAKE_AFTER_TOUCH_MS });
+      if (me.asleep || me.settling || (me.action && me.action !== 'walk')) {
+        change(id, { asleep: false, nap: false, settling: false, queue: [], action: null });
+      }
+      change(id, { awakeUntil: now + AWAKE_AFTER_TOUCH_MS });
       continue;
     }
-    const arrived = me.action !== 'roam' || now >= me.until;
-    const asleep = night && pet.state !== 'happy' && now >= me.awakeUntil && arrived;
-    if (asleep !== me.asleep) {
-      change(pet.id, { asleep, action: null, until: rest(pet) });
-      continue;
-    }
-    if (asleep || now < me.until) continue;
-    if (me.action) {
-      change(pet.id, { action: null, until: rest(pet) });
-      continue;
-    }
-    if (still) continue;
+    const clock = (hour + traits[id].sleepy / 60 + 24) % 24;
+    const night = clock >= BEDTIME || clock < MORNING;
+    const shouldSleep = night && pet.state !== 'happy' && !pet.celebrating && now >= me.awakeUntil;
+    if (me.action === 'walk' && now < me.until) continue;
 
-    const routine = routineOf(pet);
-    const social = (p) => p.stage !== 'egg' && (p.state === 'idle' || p.state === 'happy');
-    const friend = social(pet) && pets.find(p => p !== pet && social(p)
-      && !next[p.id].asleep && !next[p.id].action
-      && Math.hypot(spotOf(p.id).left - spotOf(pet.id).left, spotOf(p.id).top - spotOf(pet.id).top) < NEARBY);
-    if (friend && rng() < 0.25) {
-      const friendIsLeft = spotOf(friend.id).left < spotOf(pet.id).left;
-      const greeting = { action: 'hop', hops: 2, until: now + ACTION_MS.hop };
-      change(pet.id, { ...greeting, facesLeft: friendIsLeft });
-      change(friend.id, { ...greeting, facesLeft: !friendIsLeft });
-      continue;
-    }
-
-    let action = pick(routine.actions);
-    if (action === 'roam') {
-      const taken = new Set(pets.map(p => spotIndex(p.id)));
-      const free = spots.map((_, i) => i).filter(i => !taken.has(i));
-      if (free.length) {
-        const spot = pick(free);
-        const dx = spots[spot].left - spotOf(pet.id).left;
-        const dy = (spots[spot].top - spotOf(pet.id).top) * 0.75; // the scene is 4:3
-        const hops = Math.max(2, Math.round(Math.hypot(dx, dy) / HOP_LENGTH));
-        change(pet.id, { action, spot, hops, facesLeft: dx < 0, until: now + hops * HOP_MS });
+    if (me.asleep) {
+      if (!shouldSleep && !(me.nap && now < me.napUntil)) {
+        change(id, { asleep: false, nap: false, queue: [], ...doing('stretch'), ...say(me.nap ? null : '☀️') });
         continue;
       }
-      action = 'look'; // nowhere to go
+      if (me.nap && shouldSleep) change(id, { nap: false }); // the nap becomes the night
+      if (now < me.until) continue;
+      if (me.action) change(id, { action: null, until: rest(pet, true) });
+      else if (still) continue;
+      else if (rng() < 0.6) change(id, { ...doing('turn'), facesLeft: !me.facesLeft });
+      else change(id, { until: rest(pet, true), ...say(pick(DREAMS)) });
+      continue;
     }
-    change(pet.id, {
-      action,
-      hops: 2,
-      facesLeft: action === 'look' ? !me.facesLeft : me.facesLeft,
-      until: now + ACTION_MS[action],
-    });
+
+    if (me.settling && !shouldSleep) change(id, { settling: false });
+    else if (shouldSleep && !me.settling) {
+      const bed = freePlaces(id).find(place => place.key === 'bed');
+      // already asleep when the page opens at night
+      if (!life[id] || still || pet.stage === 'egg') begin(id, { action: 'sleep' }, []);
+      else if (bed && rng() < 0.5) {
+        walk(id, bed, 'waddle', {
+          settling: true, queue: [{ action: 'yawn', emote: '🥱', facesLeft: true }, { action: 'sleep' }],
+        });
+      } else change(id, { settling: true, queue: [{ action: 'sleep' }], ...doing('yawn'), ...say('🥱') });
+      continue;
+    }
+    me = next[id];
+
+    // The mouse: pets turn to watch it, and one close by looks up
+    const watched = !still && !me.settling && !!pointer && pet.stage !== 'egg'
+      && distance(pointer, posOf(id)) < WATCHING;
+    if (watched && !me.action) {
+      if (distance(pointer, posOf(id)) < NOTICE && !me.noticed) {
+        change(id, {
+          noticed: true, ...doing(pet.state === 'happy' ? 'hop' : 'tilt'),
+          facesLeft: facing(id, pointer), ...say(pet.state === 'sad' ? null : '❗'),
+        });
+        continue;
+      }
+      if (facing(id, pointer) !== me.facesLeft) change(id, { facesLeft: facing(id, pointer) });
+    }
+    if (me.noticed && (!pointer || distance(pointer, posOf(id)) > NOTICE * 1.5)) change(id, { noticed: false });
+
+    if (now < me.until) continue;
+    if (me.action) {
+      if (me.queue?.length) begin(id, me.queue[0], me.queue.slice(1));
+      else change(id, { action: null, until: rest(pet, false) });
+      continue;
+    }
+    if (still || me.settling) continue;
+    decide(pet, watched);
   }
 
   const same = Object.keys(life).length === pets.length && pets.every(p => life[p.id] === next[p.id]);
