@@ -257,6 +257,8 @@ def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
         "away": pet_world.away(conn, person_id),
         "tricks": [t["id"] for t in pet_world.tricks(conn, person_id) if t["learned"]],
         "friends": pet_world.friends(conn, person_id),
+        "hobbies": [{k: h[k] for k in ("id", "name", "emoji", "place", "moves", "line", "strength")}
+                    for h in pet_hobbies.hobbies(conn, person_id)],
     }
 
 
@@ -368,3 +370,4 @@ def get_household_view(conn: sqlite3.Connection) -> dict:
 
 
 import pet_world  # noqa: E402  (pet_world imports STAGES from this module)
+import pet_hobbies  # noqa: E402  (same cycle as pet_world)

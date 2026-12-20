@@ -430,6 +430,24 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # ── Register routers ────────────────────────────────────────────────────────
+
+def mount_pet_routers(app: FastAPI, folder) -> list[str]:
+    """Mount every routers/pet_*.py, so a new pet ability can bring its own
+    endpoints without touching this file. Returns the module names mounted."""
+    import importlib.util
+    from pathlib import Path
+
+    mounted = []
+    for path in sorted(Path(folder).glob("pet_*.py")):
+        spec = importlib.util.spec_from_file_location(f"routers.{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if hasattr(module, "router"):
+            app.include_router(module.router)
+            mounted.append(path.stem)
+    return mounted
+
+
 from routers import health, chores, persons, assignments, gamification, config, calendar, powerups, pets as pets_router, shopping_hook, cosmetics, classes as classes_router, quests as quests_router, challenges as challenges_router, bosses as bosses_router, completions, stats
 
 app.include_router(health.router)
@@ -449,6 +467,7 @@ app.include_router(challenges_router.router)
 app.include_router(bosses_router.router)
 app.include_router(completions.router)
 app.include_router(stats.router)
+mount_pet_routers(app, os.path.join(os.path.dirname(os.path.abspath(__file__)), "routers"))
 
 
 # ── Entry point ──────────────────────────────────────────────────────────────

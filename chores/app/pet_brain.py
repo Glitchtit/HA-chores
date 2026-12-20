@@ -825,6 +825,7 @@ async def tick(now: datetime) -> None:
                 sociable.append(person_id)
         except AiUnavailable as e:
             failed = e  # the other pets still get their turn
+    await _grow_wishes(conn)
     # At most one conversation per tick, between two pets that are home
     sociable = [p for p in sociable if not pet_world.away(conn, p)]
     if len(sociable) >= 2 and random.random() < TALK_CHANCE:
@@ -834,6 +835,19 @@ async def tick(now: datetime) -> None:
             failed = e
     if failed:
         raise failed
+
+
+async def _grow_wishes(conn: sqlite3.Connection) -> None:
+    """Wishes come true, expire, get ready, and leave the house when their day is over."""
+    pet_wishes.sync_shipped(conn, pet_wishes.SHIPPED_PATH)
+    pet_wishes.expire(conn)
+    if pet_hobbies.growth_mode() != "hobbies_and_wishes":
+        return
+    pet_wishes.make_ready(conn)
+    token = pets.option("github_token")
+    if token:
+        for wish in pet_wishes.due(conn):
+            await pet_wishes.file_wish(conn, wish, token)
 
 
 async def life_loop() -> None:

@@ -105,3 +105,41 @@ def test_household_names(tmp_db):
     _seed_person(tmp_db)
     tmp_db.execute("UPDATE pet_states SET pet_name = 'Ree' WHERE person_id = ?", (ALICE,))
     assert sorted(ph.household_names(tmp_db)) == ["Alice", "Ree"]
+
+
+# ── Endpoints ────────────────────────────────────────────────────────────────
+
+from fastapi import FastAPI  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from tests.test_pet_brain import ai, client  # noqa: E402,F401  (fixtures)
+
+
+def test_hobby_done_endpoint(client, tmp_db):
+    ph.add_hobby(tmp_db, ALICE, _hobby(), "chat", 40)
+    url = f"/api/pets/{ALICE}/hobbies/painting/done"
+    assert client.post(url).json() == {"counted": True}
+    assert client.post(url).json() == {"counted": False}
+    assert client.post(f"/api/pets/{ALICE}/hobbies/chess/done").status_code == 404
+
+
+def test_household_view_and_journal_have_hobbies(client, tmp_db):
+    ph.add_hobby(tmp_db, ALICE, _hobby(), "chat", 40)
+    mine = next(p for p in client.get("/api/pets/").json()["pets"] if p["person_id"] == ALICE)
+    assert mine["mind"]["hobbies"] == [{"id": "painting", "name": "Painting", "emoji": "🎨",
+                                        "place": "window", "moves": ["sit", "watch", "scratch"],
+                                        "line": "I painted the rain.", "strength": 40}]
+    page = client.get(f"/api/pets/{ALICE}/journal").json()
+    assert page["hobbies"][0]["origin"] == "chat" and page["wishes"] == []
+
+
+def test_pet_routers_are_mounted(tmp_path):
+    import main
+    (tmp_path / "pet_probe.py").write_text(
+        "from fastapi import APIRouter\nrouter = APIRouter()\n"
+        "@router.get('/api/pets/probe')\ndef probe():\n    return {'ok': True}\n")
+    (tmp_path / "pets.py").write_text("raise RuntimeError('not a pet ability')\n")
+    (tmp_path / "pet_empty.py").write_text("x = 1\n")
+    app = FastAPI()
+    assert main.mount_pet_routers(app, tmp_path) == ["pet_probe"]
+    assert TestClient(app).get("/api/pets/probe").json() == {"ok": True}

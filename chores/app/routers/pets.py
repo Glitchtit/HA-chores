@@ -12,6 +12,8 @@ import asyncio
 import json
 
 import pet_brain
+import pet_hobbies
+import pet_wishes
 import pet_world
 import pets
 from database import get_connection
@@ -274,7 +276,26 @@ async def get_pet_journal(person_id: str):
              for k, v in close.items() if k in names),
             key=lambda f: -f["closeness"],
         ),
+        "hobbies": pet_hobbies.hobbies(conn, person_id),
+        "wishes": pet_wishes.wishes_of(conn, person_id),
     }
+
+
+@router.post("/{person_id}/hobbies/{hobby_id}/done")
+async def pet_did_hobby(person_id: str, hobby_id: str):
+    """The house engine saw the pet do a hobby; it counts once an hour."""
+    conn = get_connection()
+    if not any(h["id"] == hobby_id for h in pet_hobbies.hobbies(conn, person_id)):
+        raise HTTPException(404, "Hobby not found")
+    return {"counted": pet_hobbies.did_hobby(conn, person_id, hobby_id)}
+
+
+@router.post("/wishes/{wish_id}/veto")
+async def veto_pet_wish(wish_id: int):
+    """Someone in the house doesn't want this wish sent."""
+    if not pet_wishes.veto(get_connection(), wish_id):
+        raise HTTPException(409, "This wish is not waiting to be sent")
+    return {"ok": True}
 
 
 @router.delete("/{person_id}/memories/{memory_id}")

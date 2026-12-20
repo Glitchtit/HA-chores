@@ -128,3 +128,127 @@ def test_wishes_of(tmp_db):
     _set(tmp_db, gone, status="'dropped'")
     assert [(w["id"], w["status"]) for w in pw.wishes_of(tmp_db, ALICE)] == [(kept, "open")]
     assert pw.wishes_of(tmp_db, BOB) == []
+
+
+# ── Filing: the wish leaves the house as a GitHub issue ─────────────────────
+
+import asyncio  # noqa: E402
+from datetime import datetime  # noqa: E402
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+
+import pet_brain  # noqa: E402
+import pets  # noqa: E402
+from tests.test_pet_brain import ai, client  # noqa: E402,F401  (fixtures)
+
+NIGHT = datetime(2026, 12, 21, 23, 0)  # awake hours are over: no thinking in the way
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.status = 201
+        self.down = False
+        self.sent = []
+
+    def handle(self, request):
+        if self.down:
+            raise httpx.ConnectError("refused")
+        self.sent.append(request)
+        return httpx.Response(self.status, json={"number": 42, "html_url": "https://github.com/x/42"})
+
+
+@pytest.fixture
+def github(ai, tmp_db, tmp_path, monkeypatch):
+    options = tmp_path / "options.json"
+    options.write_text(json.dumps({"ai_url": "http://ai.test/v1/", "github_token": "tok"}))
+    monkeypatch.setenv("OPTIONS_PATH", str(options))
+    fake = FakeGitHub()
+    # one transport for both fakes, routed by host (httpx is shared by every module)
+    route = lambda request: (fake if request.url.host == "api.github.com" else ai).handle(request)  # noqa: E731
+    real = httpx._client.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(route), **kw))
+    monkeypatch.setattr(pw, "SHIPPED_PATH", str(tmp_path / "none.json"))
+    tmp_db.execute("UPDATE pet_states SET pet_name = 'Ree' WHERE person_id = ?", (ALICE,))
+    for person in (ALICE, BOB):  # hatched already, so the tick asks the AI nothing
+        pets.mind_row(tmp_db, person)
+    tmp_db.execute("UPDATE pet_minds SET personality = 'You are calm.', grown_stage = 'egg'")
+    tmp_db.commit()
+    return fake
+
+
+def _due_wish(conn, text="Ree wishes to draw on the window for Alice"):
+    wish = pw.add_wish(conn, ALICE, text, True, None)
+    _set(conn, wish, status="'ready'", ready_at="datetime('now', '-25 hours')")
+    return wish
+
+
+def test_file_wish_posts_an_issue(github, tmp_db):
+    wish = _due_wish(tmp_db)
+    asyncio.run(pet_brain.tick(NIGHT))
+    [request] = github.sent
+    body = json.loads(request.content)
+    assert str(request.url) == "https://api.github.com/repos/Glitchtit/HA-chores/issues"
+    assert request.headers["Authorization"] == "Bearer tok"
+    assert body["labels"] == ["pet-wish"]
+    assert "a pet wishes to draw on the window for someone" in body["body"]
+    assert f"pet-growth/wish-{wish}" in body["body"] and "pet_growth_shipped.json" in body["body"]
+    assert not any(name in json.dumps(body) for name in ("Ree", "Alice", "Bob"))
+    row = tmp_db.execute("SELECT status, issue_number, issue_url FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
+    assert tuple(row) == ("filed", 42, "https://github.com/x/42")
+
+
+def test_file_wish_failure_keeps_it_ready(github, tmp_db):
+    wish = _due_wish(tmp_db)
+    github.status = 401
+    asyncio.run(pet_brain.tick(NIGHT))
+    github.status, github.down = 201, True
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert _status(tmp_db, wish) == "ready"
+    github.down = False
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert _status(tmp_db, wish) == "filed"
+
+
+def test_no_token_no_filing(github, tmp_db, tmp_path, monkeypatch):
+    (tmp_path / "options.json").write_text(json.dumps({"ai_url": "http://ai.test/v1/"}))
+    wish = _due_wish(tmp_db)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert github.sent == [] and _status(tmp_db, wish) == "ready"
+
+
+def test_hobbies_mode_files_nothing(github, tmp_db, tmp_path):
+    (tmp_path / "options.json").write_text(json.dumps(
+        {"ai_url": "http://ai.test/v1/", "github_token": "tok", "pet_growth": "hobbies"}))
+    _due_wish(tmp_db)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert github.sent == []
+
+
+def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkeypatch):
+    wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
+    _set(tmp_db, wish, count=2)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert _status(tmp_db, wish) == "ready" and github.sent == []
+    _set(tmp_db, wish, status="'filed'")
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped": [wish]}))
+    monkeypatch.setattr(pw, "SHIPPED_PATH", str(shipped))
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert _status(tmp_db, wish) == "shipped"
+
+
+def test_veto_endpoint(client, github, tmp_db):
+    wish = _due_wish(tmp_db)
+    assert client.post(f"/api/pets/wishes/{wish}/veto").json() == {"ok": True}
+    assert _status(tmp_db, wish) == "dropped"
+    other = pw.add_wish(tmp_db, ALICE, "fly", True, None)
+    _set(tmp_db, other, status="'filed'")
+    assert client.post(f"/api/pets/wishes/{other}/veto").status_code == 409
+
+
+def test_journal_page_has_wishes(client, github, tmp_db):
+    _due_wish(tmp_db)
+    page = client.get(f"/api/pets/{ALICE}/journal").json()
+    assert [(w["status"], w["pets"]) for w in page["wishes"]] == [("ready", 1)]
