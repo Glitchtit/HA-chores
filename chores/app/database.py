@@ -317,6 +317,27 @@ CREATE TABLE IF NOT EXISTS pet_presence (
     since      TIMESTAMP DEFAULT NULL   -- NULL: home or away since before we looked
 );
 
+CREATE TABLE IF NOT EXISTS pet_projects (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    text        TEXT NOT NULL,
+    emoji       TEXT DEFAULT '🎯',
+    steps       INTEGER NOT NULL,
+    done        INTEGER DEFAULT 0,
+    due_on      TEXT NOT NULL,
+    status      TEXT DEFAULT 'active',   -- active, done, dropped
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS pet_beliefs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    about       TEXT NOT NULL,          -- a person's or pet's name, or 'me'
+    text        TEXT NOT NULL,
+    confidence  INTEGER DEFAULT 2,      -- 1-5
+    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
