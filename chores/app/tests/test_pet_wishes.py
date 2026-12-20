@@ -252,3 +252,8 @@ def test_journal_page_has_wishes(client, github, tmp_db):
     _due_wish(tmp_db)
     page = client.get(f"/api/pets/{ALICE}/journal").json()
     assert [(w["status"], w["pets"]) for w in page["wishes"]] == [("ready", 1)]
+
+
+def test_scrub_leaves_one_letter_names(tmp_db):
+    _seed_person(tmp_db, ALICE, "A")
+    assert pw.scrub(tmp_db, "I wish I could draw a picture") == "I wish I could draw a picture"

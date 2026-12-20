@@ -143,3 +143,7 @@ def test_pet_routers_are_mounted(tmp_path):
     app = FastAPI()
     assert main.mount_pet_routers(app, tmp_path) == ["pet_probe"]
     assert TestClient(app).get("/api/pets/probe").json() == {"ok": True}
+
+
+def test_check_hobby_ignores_one_letter_names():
+    assert ph.check_hobby({**PAINTING, "line": "I painted a cloud."}, ["A", "I"])["line"] == "I painted a cloud."

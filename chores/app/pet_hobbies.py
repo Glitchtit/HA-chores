@@ -54,7 +54,7 @@ def check_hobby(raw, people: list[str]) -> dict | None:
         return None
     words = _words(f"{name} {line}")
     if (words & BLOCKED_WORDS or _LINK.search(f"{name} {line}")
-            or any(_words(person) & words for person in people if person)):
+            or any(_words(person) & words for person in people if len(person.strip()) > 1)):
         return None
     return {"id": hobby_id, "name": name, "emoji": pet_world.emoji(raw.get("emoji"), "✨"),
             "place": raw["place"], "moves": list(moves), "line": line}

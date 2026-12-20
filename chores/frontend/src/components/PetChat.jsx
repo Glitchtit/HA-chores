@@ -131,7 +131,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             ))}
           </div>
         )}
-        {life && <PetLife life={life} petName={petName} />}
+        {life && <PetLife life={life} petName={petName} onChange={load} />}
         <details>
           <summary className="text-sm text-gray-300 cursor-pointer">
             🧠 Memories ({memories.length})
@@ -159,7 +159,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 const JOURNAL_SHOWN = 8;
 
 /* What the pet has been up to: its journal, tricks, places, keepsakes and friends. */
-function PetLife({ life, petName }) {
+function PetLife({ life, petName, onChange }) {
   const [allDays, setAllDays] = useState(false);
   const learned = life.tricks.filter(t => t.learned);
   const learning = life.tricks.filter(t => !t.learned);
@@ -216,6 +216,41 @@ function PetLife({ life, petName }) {
       </section>
 
       <section className="space-y-2">
+        <h4 className={heading}>🎨 Hobbies</h4>
+        {life.hobbies.length === 0 ? (
+          <p className="text-xs text-gray-500">No hobbies yet. They grow out of what {petName} lives through.</p>
+        ) : (
+          <ul className="space-y-1">
+            {life.hobbies.map(h => (
+              <li key={h.id} className="flex items-center gap-2 text-sm text-gray-300">
+                <span aria-hidden className="w-5 text-center">{h.emoji}</span>
+                <span className="w-32 truncate">
+                  {h.name}
+                  {!['chat', 'self'].includes(h.origin) && (
+                    <span className="block text-[10px] text-gray-500 truncate">from {h.origin}</span>
+                  )}
+                </span>
+                <span className="flex-1 h-1.5 rounded-full bg-gray-700 overflow-hidden"
+                      role="meter" aria-label={`${h.name} strength`} aria-valuenow={h.strength}
+                      aria-valuemin={0} aria-valuemax={100}>
+                  <span className="block h-full bg-pink-500" style={{ width: `${h.strength}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {life.wishes.length > 0 && (
+        <section className="space-y-2">
+          <h4 className={heading}>🌠 Wishes</h4>
+          <ul className="space-y-2">
+            {life.wishes.map(w => <Wish key={w.id} wish={w} onChange={onChange} />)}
+          </ul>
+        </section>
+      )}
+
+      <section className="space-y-2">
         <h4 className={heading}>🗺️ Places · {explored.length} of {life.places_total} explored</h4>
         {life.places.length === 0 ? (
           <p className="text-xs text-gray-500">{petName} will go exploring once it has hatched.</p>
@@ -261,5 +296,52 @@ function PetLife({ life, petName }) {
         </section>
       )}
     </div>
+  );
+}
+
+const VETO_MS = 24 * 3600 * 1000;
+
+function wishStatus(wish) {
+  if (wish.status === 'ready') {
+    const left = new Date(`${wish.ready_at.replace(' ', 'T')}Z`).getTime() + VETO_MS - Date.now();
+    return `Sending in ${Math.max(1, Math.ceil(left / 3600_000))} h`;
+  }
+  return {
+    open: `Wished by ${wish.pets} ${wish.pets === 1 ? 'pet' : 'pets'}`,
+    dream: 'Just a dream',
+    filed: 'On its way',
+    shipped: 'Came true ✨',
+  }[wish.status] || '';
+}
+
+/* One wish. While it waits to be sent, anyone can stop it. */
+function Wish({ wish, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const stop = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.vetoWish(wish.id);
+      await onChange();
+    } catch {
+      setError('Could not stop it. It may have been sent already.');
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="text-sm text-gray-300">
+      {wish.text}
+      <span className="flex items-center gap-2 text-xs text-gray-500">
+        {wishStatus(wish)}
+        {wish.status === 'ready' && (
+          <button type="button" onClick={stop} disabled={busy}
+                  className="ml-auto rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-50 px-3 py-1 text-xs text-gray-200">
+            Don&apos;t send
+          </button>
+        )}
+      </span>
+      {error && <span className="block text-xs text-red-300">{error}</span>}
+    </li>
   );
 }
