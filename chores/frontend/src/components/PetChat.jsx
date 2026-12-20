@@ -158,7 +158,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
 const JOURNAL_SHOWN = 8;
 
-/* What the pet has been up to: its journal, tricks, places, keepsakes and friends. */
+/* What the pet has been up to: how it feels inside, its journal, tricks, places, keepsakes and friends. */
 function PetLife({ life, petName, onChange }) {
   const [allDays, setAllDays] = useState(false);
   const learned = life.tricks.filter(t => t.learned);
@@ -170,6 +170,47 @@ function PetLife({ life, petName, onChange }) {
 
   return (
     <div className="space-y-4 pt-1">
+      <section className="space-y-2">
+        <h4 className={heading}>🫀 Inside</h4>
+        <p className="text-sm text-gray-300">
+          {petName} feels {life.feeling_words === 'settled' ? 'settled' : life.feeling_words}.
+        </p>
+        {life.project && (
+          <div className="flex items-center gap-2 text-sm text-gray-300">
+            <span aria-hidden className="w-5 text-center">{life.project.emoji}</span>
+            <span className="flex-1 min-w-0 truncate">{life.project.text}</span>
+            <span className="text-xs text-gray-500">{life.project.done}/{life.project.steps}</span>
+          </div>
+        )}
+        {life.beliefs.length > 0 && (
+          <ul className="space-y-1">
+            {life.beliefs.map(b => (
+              <li key={b.id} className="flex gap-2 text-sm text-gray-300">
+                <span aria-hidden className="w-5 shrink-0 text-center">💭</span>
+                <span className="flex-1 min-w-0 break-words">
+                  {b.text}
+                  <span className="text-[10px] text-gray-500"> · {'●'.repeat(b.confidence)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {life.culture.length > 0 && (
+          <ul className="space-y-1">
+            {life.culture.map(c => (
+              <li key={c.id} className="flex gap-2 text-sm text-gray-300">
+                <span aria-hidden className="w-5 shrink-0 text-center">🤝</span>
+                <span className="flex-1 min-w-0 break-words">
+                  {c.kind === 'ritual' && `Every day at ${c.hour}:00 with ${c.with}: ${c.text}`}
+                  {c.kind === 'joke' && `An in-joke with ${c.with}: ${c.text}`}
+                  {c.kind === 'nickname' && `With ${c.with}, calls ${c.about} "${c.text}"`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section className="space-y-2">
         <h4 className={heading}>📖 Journal</h4>
         {days.length === 0 ? (

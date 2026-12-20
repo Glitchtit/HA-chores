@@ -374,3 +374,63 @@ test('sad pets and eggs do no hobbies', () => {
       assert.equal(life.b.did, undefined);
     });
 });
+
+/* ── An inner life (0.15.0) ─────────────────────────────────────────────── */
+
+test('a pet hurries to the front to greet its person coming home, once per arrival', () => {
+  let greets = 0;
+  live([{ ...pet('a'), arrivedAt: 1000 }], { minutes: 5 }, (life, before) => {
+    if (life.a.greetedKey !== before.a?.greetedKey) {
+      greets += 1;
+      assert.deepEqual([life.a.action, life.a.at.key, life.a.queue.map(q => q.action)], ['walk', 'door', ['hop', 'dance']]);
+    }
+  });
+  assert.equal(greets, 1);
+  // asleep or sad pets still notice, they just don't run
+  const sad = step({}, [{ ...pet('a', 'sad'), arrivedAt: 1000 }], SPOTS, { now: 0, hour: 12 });
+  assert.equal(sad.a.greetedKey, undefined);
+});
+
+test('music in the house makes pets dance', () => {
+  const count = (house) => {
+    let dances = 0;
+    live([pet('a')], { minutes: 60, house }, (life, before) => {
+      if (life.a.action === 'dance' && before.a?.action !== 'dance') dances += 1;
+    });
+    return dances;
+  };
+  assert.ok(count({ music: true }) > 3 * Math.max(1, count({ music: false })));
+});
+
+test('feelings steer what a pet does: restless roams, content sits more', () => {
+  const trips = (feelings) => {
+    let n = 0;
+    live([{ ...pet('a'), feelings }], { minutes: 120 }, (life, before) => {
+      if (life.a.action === 'walk' && before.a?.action !== 'walk') n += 1;
+    });
+    return n;
+  };
+  const restless = trips({ lonely: 20, content: 50, curious: 40, restless: 95 });
+  const calm = trips({ lonely: 20, content: 90, curious: 10, restless: 0 });
+  assert.ok(restless > 1.5 * calm, `${restless} vs ${calm}`);
+});
+
+test('two pets keep their ritual together at its hour, once a day', () => {
+  const ritual = { id: 3, a: 'a', b: 'b', place: 'window', moves: ['sit', 'watch'], hour: 16, text: 'snow at dusk' };
+  let life = step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 16.2, places: ROOM, rituals: [ritual] });
+  assert.deepEqual([life.a.action, life.a.at.key, life.a.queue.map(q => q.action)], ['walk', 'window', ['sit', 'watch']]);
+  assert.deepEqual([life.b.action, life.b.at.key], ['walk', 'friend']);
+  assert.equal(life.a.queue[0].emote, '🤝');
+  // later the same day: not again
+  const later = { ...life, a: { ...life.a, action: null, until: 99_999, at: null }, b: { ...life.b, action: null, until: 99_999, at: null } };
+  assert.notEqual(step(later, [pet('a'), pet('b')], SPOTS, { now: 600_000, hour: 16.4, places: ROOM, rituals: [ritual] }).a.at?.key, 'window');
+  // not at another hour
+  assert.equal(step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 10, places: ROOM, rituals: [ritual] }).a.at, null);
+});
+
+test('a pet\'s favourite place shifts from week to week', () => {
+  const WEEK = 7 * 24 * 3600_000;
+  const favourites = new Set([0, 1, 2, 3, 4, 5].map(w => personality('a', w * WEEK).favorite));
+  assert.ok(favourites.size >= 3);
+  assert.equal(personality('a', 0).favorite, personality('a', 1000).favorite);
+});

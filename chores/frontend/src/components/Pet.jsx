@@ -624,11 +624,19 @@ function ThoughtBubble({ sceneRef, thinkers }) {
 
 /* ── The pets in the house ────────────────────────────────────────────────── */
 
+const ARRIVAL_MS = 10 * 60_000;
+// When the pet's person came home in the last few minutes (pet_senses.py), else null
+const arrivedAt = (mind) => {
+  if (!mind?.owner_home || !mind.owner_since) return null;
+  const at = Date.parse(`${mind.owner_since.replace(' ', 'T')}Z`);
+  return Date.now() - at < ARRIVAL_MS ? at : null;
+};
+
 /* Draws the pets and lets them live: see petLife.js for what they do and when.
  * Kept apart from the scene, so their every move doesn't redraw all of it. */
 function LivingPets({
-  sceneRef, pets, spots, places, messes, meeting, myId, celebratingId, pettedId, pettedKey, petName, onPetClick,
-  onHobby,
+  sceneRef, pets, spots, places, messes, meeting, house, rituals, myId, celebratingId, pettedId, pettedKey, petName,
+  onPetClick, onHobby,
 }) {
   const [life, setLife] = useState({});
   const residents = pets.map(pet => ({
@@ -639,9 +647,11 @@ function LivingPets({
     tricks: pet.mind?.tricks || [],
     friends: pet.mind?.friends || {},
     hobbies: pet.mind?.hobbies || [],
+    feelings: pet.mind?.feelings,
+    arrivedAt: arrivedAt(pet.mind),
   }));
   const latest = useRef({});
-  Object.assign(latest.current, { residents, spots, places, messes, meeting, myId });
+  Object.assign(latest.current, { residents, spots, places, messes, meeting, house, rituals, myId });
   const tickRef = useRef();
 
   useLayoutEffect(() => {
@@ -660,6 +670,8 @@ function LivingPets({
         pointer: world.pointer,
         call,
         meeting: world.meeting,
+        house: world.house || {},
+        rituals: world.rituals || [],
       }));
     };
     tickRef.current = tick;
@@ -1340,6 +1352,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 sceneRef={sceneRef}
                 pets={atHome}
                 meeting={meeting}
+                house={household?.house}
+                rituals={household?.rituals}
                 spots={displaySpots.pet}
                 places={places}
                 messes={messSpots}

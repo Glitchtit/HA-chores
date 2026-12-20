@@ -102,7 +102,9 @@ export function standingPlace({ left, top }) {
 
 /* Each pet is a little different, and always the same: the traits come from
  * its id. */
-export function personality(id) {
+const WEEK_MS = 7 * 24 * 3600_000;
+
+export function personality(id, now = 0) {
   let h = 2166136261; // FNV-1a
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   // mix, so ids that differ in one letter still differ in every trait
@@ -114,7 +116,9 @@ export function personality(id) {
     energy: 0.75 + trait(0) * 0.5,             // > 1: shorter pauses
     social: 0.5 + trait(1),                    // > 1: plays and greets more
     sleepy: Math.round((trait(2) - 0.5) * 90), // minutes earlier to bed, and up
-    favorite: PLACE_KEYS[Math.floor(trait(3) * PLACE_KEYS.length) % PLACE_KEYS.length],
+    // tastes change: the favourite place shifts from week to week
+    favorite: PLACE_KEYS[(Math.floor(trait(3) * PLACE_KEYS.length) + Math.floor(Math.floor(now / WEEK_MS) * 1.7))
+      % PLACE_KEYS.length],
   };
 }
 
@@ -180,14 +184,19 @@ export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
  * call:    { id, left, top, at } when someone tapped the floor to call a pet;
  *          an unknown id calls the nearest pet awake
  * meeting: { a, b, key } when two pets had a talk: a goes over to b, once per key
+ * house:   { music } what the pets notice of the real house (pet_senses.py)
+ * rituals: [{ id, a, b, place, moves, hour }] two pets keep together, once a day
+ * A pet can also carry feelings ({ lonely, content, curious, restless }, 0-100,
+ * pet_feelings.py), which lean what it does, and arrivedAt, when its person just
+ * came home: it hurries to the front to greet them, once per arrival.
  * `still` keeps them in place, for people who asked for less motion. */
 export function step(life, pets, spots, {
   now, hour, still = false, rng = Math.random, places = [], messes = [], pointer = null, call = null,
-  meeting = null,
+  meeting = null, house = {}, rituals = [],
 }) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
   const between = (min, max) => min + rng() * (max - min);
-  const traits = Object.fromEntries(pets.map(p => [p.id, personality(p.id)]));
+  const traits = Object.fromEntries(pets.map(p => [p.id, personality(p.id, now)]));
   const rest = (pet, asleep) => {
     if (asleep) return now + between(20_000, 60_000);
     const [min, max] = routineOf(pet).pause;
@@ -287,7 +296,16 @@ export function step(life, pets, spots, {
     const me = next[id];
     const routine = routineOf(pet);
     const t = traits[id];
-    const w = routine.plans;
+    // feelings lean the plans: 1 at the baseline (pet_feelings.py), 0.4 at none
+    const lean = (feeling, base) => (pet.feelings ? 0.4 + (0.6 * (pet.feelings[feeling] ?? base)) / base : 1);
+    const w = {
+      ...routine.plans,
+      fidget: routine.plans.fidget * lean('content', 50),
+      roam: (routine.plans.roam || 0) * lean('restless', 30),
+      visit: (routine.plans.visit || 0) * lean('curious', 40),
+      play: (routine.plans.play || 0) * lean('lonely', 20),
+      greet: (routine.plans.greet || 0) * lean('lonely', 20),
+    };
     const options = []; // [weight, plan]
     const plan = (weight, run) => { if (weight > 0) options.push([weight, run]); };
     const untilBed = (BEDTIME - (hour + t.sleepy / 60) + 48) % 24;
@@ -298,7 +316,8 @@ export function step(life, pets, spots, {
         change(id, { ...doing(pick(pet.tricks)), ...say('⭐') });
         return;
       }
-      const action = evening && rng() < 0.3 ? 'yawn' : pick(routine.fidgets);
+      const action = evening && rng() < 0.3 ? 'yawn'
+        : house.music && social(pet) && rng() < 0.5 ? 'dance' : pick(routine.fidgets);
       const [emote, chance] = FIDGET_EMOTES[action] || [];
       change(id, {
         ...doing(action),
@@ -415,6 +434,34 @@ export function step(life, pets, spots, {
     walk(meeting.a, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' },
       routineOf(byId[meeting.a]).gait || 'waddle',
       { metKey: meeting.key, queue: [{ action: 'greet', with: meeting.b }] });
+  }
+
+  // Someone came home: their pet hurries to the front to greet them
+  for (const pet of pets) {
+    const id = pet.id;
+    if (still || !pet.arrivedAt || next[id].greetedKey === pet.arrivedAt || !social(pet)
+        || !free(id) || next[id].settling) continue;
+    walk(id, { left: 50, top: 95, key: 'door' }, 'hop', {
+      greetedKey: pet.arrivedAt, ...say('❗'),
+      queue: [{ action: 'hop', emote: '💕', facesLeft: false }, { action: 'dance', emote: '💕' }],
+    });
+  }
+
+  // A ritual two pets keep: at its hour, once a day, they do it together
+  const today = new Date(now).toDateString();
+  for (const r of rituals) {
+    const key = `${r.id}:${today}`;
+    if (still || Math.floor(hour) !== r.hour || !byId[r.a] || !byId[r.b]) continue;
+    if ([r.a, r.b].some(id => next[id].ritualKey === key || !social(byId[id]) || !free(id) || next[id].settling)) continue;
+    const place = places.find(p => p.key === r.place);
+    const queue = r.moves.map((action, i) => ({ action, ...(i === 0 ? { emote: '🤝' } : {}),
+      ...(place ? { facesLeft: place.facesLeft } : {}) }));
+    if (place) walk(r.a, place, 'waddle', { queue, ritualKey: key });
+    else { change(r.a, { ritualKey: key }); begin(r.a, queue[0], queue.slice(1)); }
+    const there = posOf(r.a);
+    const side = posOf(r.b).left < there.left ? -1 : 1;
+    walk(r.b, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'waddle',
+      { queue: queue.map(q => ({ ...q, facesLeft: side > 0 })), ritualKey: key });
   }
 
   for (const pet of pets) {
