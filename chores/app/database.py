@@ -173,7 +173,12 @@ CREATE TABLE IF NOT EXISTS pet_minds (
     want_at         TIMESTAMP,
     last_chat_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_message_on TEXT,
-    reflected_on    TEXT
+    reflected_on    TEXT,
+    away_place      TEXT,       -- exploring there until away_until (UTC)
+    away_until      TIMESTAMP,
+    explored_on     TEXT,       -- local dates: once a day each
+    talked_on       TEXT,
+    grown_stage     TEXT        -- the stage it last grew into
 );
 
 CREATE TABLE IF NOT EXISTS pet_memories (
@@ -201,6 +206,61 @@ CREATE TABLE IF NOT EXISTS pet_messages (
 
 CREATE INDEX IF NOT EXISTS idx_pet_messages_person
     ON pet_messages(person_id, id);
+
+-- v0.13.0: what the pets do with their lives (pet_world.py)
+CREATE TABLE IF NOT EXISTS pet_journal (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    kind        TEXT    NOT NULL,   -- explore, trick, friend, grow, dream
+    text        TEXT    NOT NULL,
+    emoji       TEXT    DEFAULT '',
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP  -- may lie ahead: a trip still under way
+);
+CREATE INDEX IF NOT EXISTS idx_pet_journal_person
+    ON pet_journal(person_id, created_at);
+
+CREATE TABLE IF NOT EXISTS pet_skills (
+    person_id    TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    skill        TEXT NOT NULL,
+    progress     INTEGER DEFAULT 0,
+    practised_at TIMESTAMP,
+    learned_at   TIMESTAMP,
+    PRIMARY KEY (person_id, skill)
+);
+
+CREATE TABLE IF NOT EXISTS pet_places (
+    person_id  TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    place      TEXT NOT NULL,
+    visits     INTEGER DEFAULT 0,
+    first_at   TIMESTAMP,
+    PRIMARY KEY (person_id, place)
+);
+
+CREATE TABLE IF NOT EXISTS pet_keepsakes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id  TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    emoji      TEXT DEFAULT '🎁',
+    place      TEXT,
+    found_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- a < b, one row per pair of pets
+CREATE TABLE IF NOT EXISTS pet_bonds (
+    a          TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    b          TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    closeness  INTEGER DEFAULT 0,
+    PRIMARY KEY (a, b)
+);
+
+CREATE TABLE IF NOT EXISTS pet_talks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    a           TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    b           TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    lines       TEXT NOT NULL,   -- JSON [{person_id, text}]
+    topic       TEXT DEFAULT '',
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -425,6 +485,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("persons", "class_chosen_at", "TEXT DEFAULT ''"),
         # pet_messages columns (v0.11.1 — one conversation per person and pet)
         ("pet_messages", "with_person", "TEXT DEFAULT NULL"),
+        # pet_minds columns (v0.13.0 — exploring and growing up)
+        ("pet_minds", "away_place", "TEXT DEFAULT NULL"),
+        ("pet_minds", "away_until", "TIMESTAMP DEFAULT NULL"),
+        ("pet_minds", "explored_on", "TEXT DEFAULT NULL"),
+        ("pet_minds", "talked_on", "TEXT DEFAULT NULL"),
+        ("pet_minds", "grown_stage", "TEXT DEFAULT NULL"),
     ]
     for table, col, defn in migrations:
         try:

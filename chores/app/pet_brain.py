@@ -1,4 +1,5 @@
-"""Chores – The pets' minds: personality, thoughts, wants, memory and chat.
+"""Chores – The pets' minds: personality, thoughts, wants, memory and chat, and
+the trips, tricks, friendships and growing up that pet_world.py writes down.
 
 Everything runs on the household's own llama.cpp server (the `ai_url` option).
 The model only ever returns text and a want; it has no way to act on chores or
@@ -17,6 +18,7 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
+import pet_world
 import pets
 from database import get_connection
 from ha_client import get_sun_state, get_weather_state
@@ -37,6 +39,28 @@ MAX_MEMORIES = 200
 MEMORIES_IN_PROMPT = 20
 MAX_FORGET_PER_NIGHT = 10
 CHAT_HISTORY = 12
+
+# Exploring: about once a day, between these hours, for a while
+EXPLORE_HOURS = range(9, 19)
+EXPLORE_CHANCE = 0.03       # per tick, so the time of day varies
+KEEPSAKE_CHANCE = 0.5
+NEW_PLACE_CHANCE = 0.6      # rather somewhere new than somewhere known
+# Two pets talking to each other: at most once a day for each
+TALK_CHANCE = 0.05
+JOURNAL_IN_PROMPT = 5
+
+# How a pet speaks at each life stage
+STAGE_VOICES = {
+    "egg": "You are still inside your egg: you only sense the world dimly. Speak in a few"
+           " sleepy, muffled words.",
+    "baby": "You are a baby: use short, simple words, be full of wonder, and sometimes mix"
+            " up a word.",
+    "teen": "You are a teenager: lively, a bit cheeky and eager to prove yourself.",
+    "adult": "You are grown up: thoughtful, you speak in full sentences and look after"
+             " the younger ones.",
+    "mythic": "You have become mythic: calm, wise and a little magical. You sometimes speak"
+              " in gentle riddles.",
+}
 
 # Handed out in order, so pets differ: shown each other's character and asked
 # to be different, the model copies it instead.
@@ -221,6 +245,7 @@ def _persona(conn: sqlite3.Connection, person_id: str) -> str:
         f" You live in a cosy pixel-art house inside the household's chores app."
         f" {owner} is your person.",
     ]
+    lines.append(STAGE_VOICES.get(view["stage"], ""))
     if mind["personality"]:
         lines.append(f"Your personality: {mind['personality']}")
     if interests:
@@ -277,12 +302,30 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     if is_day is not None:
         lines.append("Outside it is " + ("light" if is_day else "dark")
                      + (" and raining." if is_raining else "."))
+    trip = pet_world.away(conn, person_id)
+    if trip:
+        lines.append(f"Right now you are out exploring {trip['name']}.")
+    close = pet_world.friends(conn, person_id)
     for other in others:
         pet, owner = _names(conn, other["entity_id"])
-        lines.append(f"You share the house with {pet}, {owner}'s axolotl."
+        lines.append(f"You share the house with {pet}, {owner}'s axolotl,"
+                     f" {pet_world.closeness_words(close.get(other['entity_id'], 0))}."
                      + (f" {pet} is thinking: {other['thought']}" if other["thought"] else ""))
     if mind["want_text"]:
         lines.append(f"You currently want: {mind['want_text']}")
+    known = pet_world.tricks(conn, person_id)
+    if any(t["learned"] for t in known):
+        lines.append("Tricks you can do: " + ", ".join(t["label"] for t in known if t["learned"]) + ".")
+    if any(not t["learned"] for t in known):
+        lines.append("Tricks you are learning: " + ", ".join(
+            f"{t['label']} ({t['progress']} of {t['needed']} practices)" for t in known if not t["learned"]) + ".")
+    things = pet_world.keepsakes(conn, person_id)[:5]
+    if things:
+        lines.append("Keepsakes on your shelf: " + ", ".join(k["name"] for k in things) + ".")
+    days = pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
+    if days:
+        lines.append("Your recent days:")
+        lines += [f"- {d['created_at'][:10]}: {d['text']}" for d in days]
     memories = recall(conn, person_id, about)
     if memories:
         lines.append("What you remember:")
@@ -475,24 +518,176 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
          {"role": "user", "content":
             f"It is {today}, you are asleep and dreaming about your life.\n"
             f"Your memories:\n{listed or 'none yet'}\n\nLatest chat:\n{chat or 'none'}\n\n"
+            f"Your recent days:\n{_days(conn, person_id) or 'nothing much'}\n\n"
             f"{_CHARACTER_RULE}\n"
             "Keep the personality nearly word for word; change one small thing only if what"
             " you lived through gives a reason. Keep three to five interests; add or swap one"
             " only if something you lived through sparked it.\n"
-            "forget: ids of memories that repeat another one or no longer matter."}],
+            "forget: ids of memories that repeat another one or no longer matter.\n"
+            "dream: what you dream tonight, one sentence as 'I', under 25 words, woven from"
+            " your memories and recent days."}],
         {"personality": _STR,
          "interests": {"type": "array", "items": _STR, "maxItems": 5},
          "forget": {"type": "array", "items": {"type": "integer"},
-                    "maxItems": MAX_FORGET_PER_NIGHT}},
+                    "maxItems": MAX_FORGET_PER_NIGHT},
+         "dream": _STR},
         reason=True,
     )
     _save_character(conn, person_id, answer)
+    dream = _text(answer.get("dream"), 200)
+    if dream:
+        pet_world.write_journal(conn, person_id, "dream", dream, "💤")
     # Important memories are never the model's to throw away.
     minor = {m["id"] for m in memories if m["importance"] <= 3}
     for memory_id in _list(answer.get("forget"))[:MAX_FORGET_PER_NIGHT]:
         if isinstance(memory_id, int) and memory_id in minor:
             conn.execute("DELETE FROM pet_memories WHERE id = ?", (memory_id,))
     conn.commit()
+
+
+def _days(conn: sqlite3.Connection, person_id: str) -> str:
+    return "\n".join(
+        f"- {d['created_at'][:10]}: {d['text']}"
+        for d in pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
+    )
+
+
+# ── Growing up, exploring, meeting the others ─────────────────────────────────
+
+async def grow(conn: sqlite3.Connection, person_id: str, old: str, new: str) -> None:
+    """The pet reached a new life stage: it looks back and changes a little."""
+    answer = await _ask(
+        [{"role": "system", "content": _persona(conn, person_id)},
+         {"role": "user", "content":
+            f"You have just grown from a {old} into a {new}.\n"
+            f"Your recent days:\n{_days(conn, person_id) or 'nothing much'}\n\n"
+            f"{_CHARACTER_RULE}\n"
+            "Rewrite your personality to show how you have grown, keeping who you are at heart."
+            " Keep your interests and add one that fits your new age, four or five in all.\n"
+            "journal: one sentence about growing up, as 'I', under 30 words."}],
+        {"personality": _STR,
+         "interests": {"type": "array", "items": _STR, "maxItems": 5},
+         "journal": _STR},
+        reason=True,
+    )
+    _save_character(conn, person_id, answer)
+    pet_world.write_journal(
+        conn, person_id, "grow",
+        _text(answer.get("journal"), 200) or f"I grew from a {old} into a {new}!", "🌱")
+    conn.execute("UPDATE pet_minds SET grown_stage = ? WHERE person_id = ?", (new, person_id))
+    conn.commit()
+
+
+async def explore(conn: sqlite3.Connection, person_id: str, today: str) -> None:
+    """Set off on a little trip; the story and any keepsake show once it is back."""
+    # Marked first, so a failed trip is not retried all day.
+    conn.execute("UPDATE pet_minds SET explored_on = ? WHERE person_id = ?", (today, person_id))
+    conn.commit()
+    stage = pets.get_pet_view(conn, person_id)["stage"]
+    reachable = pet_world.places_for(stage)
+    if not reachable:
+        return
+    been = pet_world.visits(conn, person_id)
+    unseen = [p for p in reachable if p.id not in been]
+    place = random.choice(unseen if unseen and random.random() < NEW_PLACE_CHANCE else reachable)
+    # each place has its own emoji, so it also marks the place in the journal
+    last = conn.execute(
+        """SELECT text FROM pet_journal WHERE person_id = ? AND kind = 'explore' AND emoji = ?
+           ORDER BY id DESC LIMIT 1""",
+        (person_id, place.emoji),
+    ).fetchone()
+    ask = [
+        f"You set off to explore {place.name}: {place.feel}.",
+        "It is your first time there." if place.id not in been
+        else f"You have been there {been[place.id]} times before. Last time: "
+             f"{last['text'] if last else 'you do not remember'}. Something new happens this time.",
+        "story: what you did, saw or learned there, as 'I', in the past tense, in English,"
+        " two short sentences, under 45 words. Keep it gentle and family-friendly.",
+        "thought: what you think as you set off, in English, under 12 words.",
+    ]
+    fields = {"story": _STR, "thought": _STR}
+    lucky = random.random() < KEEPSAKE_CHANCE
+    if lucky:
+        fields |= {"keepsake": _STR, "keepsake_emoji": _STR}
+        ask.append("keepsake: a small thing you bring home from there, two to five words,"
+                   " like 'a smooth blue pebble'. keepsake_emoji: one emoji for it.")
+    situation = await _situation(conn, person_id, place.name)
+    answer = await _ask(
+        [{"role": "system", "content": _persona(conn, person_id)},
+         {"role": "user", "content": f"{situation}\n\n" + "\n".join(ask)}],
+        fields,
+    )
+    story = _text(answer.get("story"), 300)
+    if not story:
+        raise AiUnavailable("no story in the answer")
+    keepsake = _text(answer.get("keepsake"), 60) if lucky else ""
+    pet_world.set_off(
+        conn, person_id, place, random.randint(30, 60), story,
+        (keepsake, pet_world.emoji(answer.get("keepsake_emoji"), "🎁")) if keepsake else None,
+    )
+    thought = _text(answer.get("thought"), 140)
+    if thought:
+        conn.execute(
+            "UPDATE pet_minds SET thought = ?, thought_at = CURRENT_TIMESTAMP WHERE person_id = ?",
+            (thought, person_id),
+        )
+        conn.commit()
+
+
+async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
+    """Two pets have a little conversation, and get to know each other."""
+    for pet in (a, b):
+        conn.execute("UPDATE pet_minds SET talked_on = ? WHERE person_id = ?", (today, pet))
+    conn.commit()
+    names = {a: _names(conn, a)[0], b: _names(conn, b)[0]}
+
+    def who(person_id: str, n: int) -> str:
+        mind = pets.mind_row(conn, person_id)
+        stage = pets.get_pet_view(conn, person_id)["stage"]
+        return (f"{n} is {names[person_id]}, a {stage} axolotl. {mind['personality']}"
+                f" Interests: {', '.join(json.loads(mind['interests']))}."
+                f" {STAGE_VOICES.get(stage, '')}"
+                + (f" On their mind: {mind['thought']}" if mind["thought"] else ""))
+
+    closeness = pet_world.friends(conn, a).get(b, 0)
+    before = pet_world.last_talk(conn, a, b)
+    answer = await _ask(
+        [{"role": "system", "content":
+            "You write tiny scenes for a family-friendly pixel-art game where axolotl pets live"
+            " together in a cosy house. Keep it kind, with nothing sexual, hateful or frightening."},
+         {"role": "user", "content": "\n".join([
+            who(a, 1), who(b, 2),
+            f"To {names[a]}, {names[b]} is {pet_world.closeness_words(closeness)}.",
+            f"Last time they talked about: {before['topic']}. Talk about something else."
+            if before else "They have never really talked before.",
+            "lines: their conversation, three or four lines taking turns, each under 20 words,"
+            " in English, each pet in its own voice. who is 1 or 2.",
+            "topic: what they talked about, under 8 words, starting in lower case, like"
+            " 'moss cushions and naps'.",
+            f"learned_1: something {names[a]} learned about {names[b]}, one sentence naming"
+            f" {names[b]}, or empty. learned_2: the same for {names[b]} about {names[a]}.",
+         ])}],
+        {"lines": {"type": "array", "minItems": 2, "maxItems": 4, "items": {
+            "type": "object", "properties": {"who": {"type": "string", "enum": ["1", "2"]}, "text": _STR},
+            "required": ["who", "text"]}},
+         "topic": _STR, "learned_1": _STR, "learned_2": _STR},
+    )
+    speakers = {"1": a, "2": b}
+    lines = [
+        {"person_id": speakers[line.get("who")], "text": _text(line.get("text"), 160)}
+        for line in _list(answer.get("lines"))[:4]
+        if isinstance(line, dict) and line.get("who") in speakers and _text(line.get("text"), 160)
+    ]
+    if len(lines) < 2 or len({line["person_id"] for line in lines}) < 2:
+        raise AiUnavailable("the conversation was one-sided")
+    topic = _text(answer.get("topic"), 80) or "this and that"
+    pet_world.save_talk(conn, a, b, lines, topic)
+    pet_world.bond(conn, a, b, pet_world.BOND_PER_TALK)
+    for me, other, learned in ((a, b, "learned_1"), (b, a, "learned_2")):
+        pet_world.write_journal(conn, me, "friend", f"I talked with {names[other]} about {topic}.", "💬")
+        fact = _text(answer.get(learned), 240)
+        if fact:
+            remember(conn, me, [{"text": fact, "importance": 2}], source=names[other])
 
 
 async def tick(now: datetime) -> None:
@@ -502,20 +697,43 @@ async def tick(now: datetime) -> None:
     conn = get_connection()
     today = now.date().isoformat()
     failed = None
+    sociable = []
     for person in conn.execute("SELECT entity_id FROM persons ORDER BY name").fetchall():
         person_id = person["entity_id"]
         mind = pets.mind_row(conn, person_id)
+        stage = pets.get_pet_view(conn, person_id)["stage"]
         try:
             if not mind["personality"]:
                 await hatch(conn, person_id)
+            if mind["grown_stage"] != stage:
+                grew = (mind["grown_stage"] in pets.STAGES and mind["personality"]
+                        and pets.STAGES.index(stage) > pets.STAGES.index(mind["grown_stage"]))
+                if grew:
+                    await grow(conn, person_id, mind["grown_stage"], stage)
+                else:  # first seen, or a chore was undone: nothing to celebrate
+                    conn.execute("UPDATE pet_minds SET grown_stage = ? WHERE person_id = ?",
+                                 (stage, person_id))
+                    conn.commit()
             if now.hour in REFLECT_HOURS and mind["reflected_on"] != today:
                 await reflect(conn, person_id, today)
-            if now.hour in AWAKE_HOURS and (
-                mind["thought_hours"] is None or mind["thought_hours"] >= THINK_EVERY_HOURS
-            ):
+            if now.hour not in AWAKE_HOURS or pet_world.away(conn, person_id):
+                continue  # asleep, or out exploring
+            if (now.hour in EXPLORE_HOURS and stage != "egg" and mind["explored_on"] != today
+                    and random.random() < EXPLORE_CHANCE):
+                await explore(conn, person_id, today)
+            elif mind["thought_hours"] is None or mind["thought_hours"] >= THINK_EVERY_HOURS:
                 await think(conn, person_id, now)
+            if stage != "egg" and mind["personality"] and mind["talked_on"] != today:
+                sociable.append(person_id)
         except AiUnavailable as e:
             failed = e  # the other pets still get their turn
+    # At most one conversation per tick, between two pets that are home
+    sociable = [p for p in sociable if not pet_world.away(conn, p)]
+    if len(sociable) >= 2 and random.random() < TALK_CHANCE:
+        try:
+            await talk(conn, *random.sample(sociable, 2), today)
+        except AiUnavailable as e:
+            failed = e
     if failed:
         raise failed
 
@@ -548,15 +766,29 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
         for m in _recent_chat(conn, person_id, sender)
     ]
     situation = await _situation(conn, person_id, text)
+    fields = {"reply": _STR, "remember": _REMEMBER}
+    rules = [
+        "reply: your answer, one to three short sentences, in the language they write in."
+        " Show your personality, and be curious about them.",
+        _REMEMBER_RULE,
+    ]
+    if pets.get_pet_view(conn, person_id)["stage"] != "egg":
+        fields["practise"] = {"type": "string", "enum": ["none", *pet_world.TRICKS]}
+        rules.append(
+            f"practise: only when this latest message from {sender_name} itself asks you to do"
+            " or practise one of these tricks, its id: "
+            + ", ".join(f"{k} ({v})" for k, v in pet_world.TRICKS.items())
+            + ". For any other message it is none, even when tricks came up earlier."
+            f" You learn a trick by practising it {pet_world.PRACTICE_NEEDED} times, at least an"
+            " hour apart; when asked, have a go in your reply, clumsily until you know it."
+        )
     answer = await _ask(
         [{"role": "system", "content":
             f"{_persona(conn, person_id)}\n\n{situation}\n\n"
-            f"You are chatting with {sender_name}.\n"
-            "reply: your answer, one to three short sentences, in the language they write in."
-            " Show your personality, and be curious about them.\n" + _REMEMBER_RULE},
+            f"You are chatting with {sender_name}.\n" + "\n".join(rules)},
          *history,
          {"role": "user", "content": f"{sender_name}: {text}"}],
-        {"reply": _STR, "remember": _REMEMBER},
+        fields,
     )
     reply = _text(answer.get("reply"), 800)
     if not reply:
@@ -576,4 +808,6 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
     conn.commit()
     pets.fulfil_want(conn, person_id, "chat")
     remember(conn, person_id, answer.get("remember"), source=sender_name)
+    if "practise" in fields:
+        pet_world.practise(conn, person_id, answer.get("practise"), sender_name)
     return reply

@@ -22,7 +22,7 @@ const ACTION_MS = {
   look: 500, stretch: 1400, wiggle: 900, tilt: 1800, shake: 600, hop: 900,
   sigh: 2400, rock: 1800, wobble: 900, yawn: 2200, sniff: 1600, scratch: 1000,
   spin: 1200, dance: 1800, sit: 4000, drink: 2600, warm: 7000, bask: 7000,
-  watch: 5000, roll: 2000, turn: 800,
+  watch: 5000, roll: 2000, turn: 800, flip: 1000, bow: 1600, jump: 900,
 };
 const KEYFRAMES = { bask: 'warm' };
 
@@ -51,6 +51,8 @@ const FIDGET_EMOTES = {
   sigh: ['☁️', 0.4], wobble: ['✨', 0.2], scratch: ['💦', 0.2],
 };
 const DREAMS = ['🦐', '🪱', '✨', '💕'];
+// A pet that learned tricks (pet_world.py TRICKS) shows them off this often
+const TRICK_CHANCE = 0.25;
 
 const distance = (a, b) => Math.hypot(a.left - b.left, (a.top - b.top) * 0.75); // the scene is 4:3
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -149,10 +151,10 @@ export function actionAnimation({ action, gait, steps }) {
 
 /* The shadow shrinks while the pet is in the air. */
 export function shadowAnimation({ action, gait, steps }) {
-  const hops = action === 'hop' ? 2 : action === 'dance' ? 4
-    : action === 'walk' && gait !== 'waddle' ? steps : 0;
+  const [hops, ms] = {
+    hop: [2, GAITS.hop.ms], dance: [4, GAITS.hop.ms], jump: [1, ACTION_MS.jump], flip: [1, ACTION_MS.flip],
+  }[action] || (action === 'walk' && gait !== 'waddle' ? [steps, GAITS[gait].ms] : [0]);
   if (!hops) return null;
-  const { ms } = GAITS[action === 'walk' ? gait : 'hop'];
   return `pet-shadow-hop ${ms}ms ease-in-out ${hops}`;
 }
 
@@ -166,17 +168,20 @@ export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
 /* The next moment in the pets' life. Returns `life` itself when nothing changed.
  *
  * life:    { [id]: { spot, at, facesLeft, action, ... } }, as step returned it
- * pets:    [{ id, stage, state, celebrating }], state as in the sprites
- *          (idle, happy, sad, petted)
+ * pets:    [{ id, stage, state, celebrating, tricks, friends }], state as in
+ *          the sprites (idle, happy, sad, petted); tricks it has learned, and
+ *          friends: { [id]: closeness 0-100 }
  * spots:   [{ left, top }] in percent of the scene
  * places:  landmarks() of the room
  * messes:  [{ left, top }] of the mess piles
  * pointer: { left, top } of the mouse over the scene, or null
  * call:    { id, left, top, at } when someone tapped the floor to call a pet;
  *          an unknown id calls the nearest pet awake
+ * meeting: { a, b, key } when two pets had a talk: a goes over to b, once per key
  * `still` keeps them in place, for people who asked for less motion. */
 export function step(life, pets, spots, {
   now, hour, still = false, rng = Math.random, places = [], messes = [], pointer = null, call = null,
+  meeting = null,
 }) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
   const between = (min, max) => min + rng() * (max - min);
@@ -287,6 +292,10 @@ export function step(life, pets, spots, {
     const evening = untilBed < 1.5 && pet.state !== 'happy';
 
     plan(w.fidget, () => {
+      if (pet.tricks?.length && social(pet) && rng() < TRICK_CHANCE) {
+        change(id, { ...doing(pick(pet.tricks)), ...say('⭐') });
+        return;
+      }
       const action = evening && rng() < 0.3 ? 'yawn' : pick(routine.fidgets);
       const [emote, chance] = FIDGET_EMOTES[action] || [];
       change(id, {
@@ -323,7 +332,10 @@ export function step(life, pets, spots, {
 
       const friends = pets.filter(p => p !== pet && social(p) && free(p.id) && !next[p.id].settling);
       if (social(pet) && friends.length) plan(w.play * t.social, () => {
-        const friend = pick(friends);
+        // rather a good friend
+        const weights = friends.map(f => 1 + (pet.friends?.[f.id] || 0) / 25);
+        let r = rng() * weights.reduce((a, b) => a + b, 0);
+        const friend = friends.find((_, i) => (r -= weights[i]) < 0) || friends[0];
         const there = posOf(friend.id);
         const side = posOf(id).left < there.left ? -1 : 1;
         walk(id, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, gait, {
@@ -375,6 +387,16 @@ export function step(life, pets, spots, {
         queue: [{ action: 'look' }, { action: 'wiggle', emote: '💕' }],
       });
     }
+  }
+
+  // Two pets who just talked get together
+  if (meeting && !still && byId[meeting.a] && byId[meeting.b] && next[meeting.a].metKey !== meeting.key
+      && free(meeting.a) && free(meeting.b) && !next[meeting.a].settling && !next[meeting.b].settling) {
+    const there = posOf(meeting.b);
+    const side = posOf(meeting.a).left < there.left ? -1 : 1;
+    walk(meeting.a, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' },
+      routineOf(byId[meeting.a]).gait || 'waddle',
+      { metKey: meeting.key, queue: [{ action: 'greet', with: meeting.b }] });
   }
 
   for (const pet of pets) {

@@ -442,6 +442,23 @@
   0%,100% { transform: scale(1, 1); }
   40%     { transform: scale(1.05, 0.9); }
 }
+/* Tricks the pets learn in the chat */
+@keyframes pet-flip {
+  0%,100% { transform: translateY(0) rotate(0) scale(1, 1); }
+  15%     { transform: translateY(0) scale(1.08, 0.9); }
+  50%     { transform: translateY(-30%) rotate(calc(var(--head) * -180deg)); }
+  85%     { transform: translateY(0) rotate(calc(var(--head) * -360deg)) scale(1.06, 0.93); }
+}
+@keyframes pet-bow {
+  0%,100% { transform: rotate(0) translateY(0); }
+  30%,70% { transform: rotate(calc(var(--head) * 22deg)) translateY(6%); }
+}
+@keyframes pet-jump {
+  0%,100% { transform: translateY(0) scale(1, 1); }
+  20%     { transform: translateY(0) scale(1.12, 0.85); }
+  50%     { transform: translateY(-35%) scale(0.92, 1.1); }
+  80%     { transform: translateY(0) scale(1.1, 0.9); }
+}
 @keyframes pet-emote {
   0%   { transform: translate(-50%, 20%) scale(0.3); opacity: 0; }
   12%  { transform: translate(-50%, -10%) scale(1.2); opacity: 1; }

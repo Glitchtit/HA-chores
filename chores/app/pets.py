@@ -250,6 +250,9 @@ def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
         "want_hint": _want_hint(conn, mind),
         "company": company_from(mind["chat_hours"]),
         "unread": unread,
+        "away": pet_world.away(conn, person_id),
+        "tricks": [t["id"] for t in pet_world.tricks(conn, person_id) if t["learned"]],
+        "friends": pet_world.friends(conn, person_id),
     }
 
 
@@ -355,4 +358,9 @@ def get_household_view(conn: sqlite3.Connection) -> dict:
             "cleanliness": shared_score,
             "mess_counts": shared_counts,
         },
+        # what the pets said to each other lately, when they can think at all
+        "talks": pet_world.recent_talks(conn) if ai_url() else [],
     }
+
+
+import pet_world  # noqa: E402  (pet_world imports STAGES from this module)

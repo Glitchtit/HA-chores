@@ -1,3 +1,11 @@
+## 0.13.0
+
+- Pets learn tricks. Ask your pet in the chat to spin around, dance, roll over, do a backflip, take a bow or jump high. After three practices, at least an hour apart, it knows the trick and shows it off in the house with a ⭐
+- Pets go exploring about once a day, and are away from the house for half an hour to an hour. They come back with a story for their journal and sometimes a keepsake. The house comes first; the garden, the pond and the wide world open up as a pet grows, all the way to the misty mountain and the stars
+- Pets talk to each other. Their conversation shows in speech bubbles in the house, they walk over to each other, learn things about each other and become friends. Good friends play together more
+- Pets grow up in how they talk: babies use simple words, mythic pets speak in gentle riddles. Reaching a new stage, a pet looks back and its personality grows with it
+- Dreams, trips, tricks, friends and growing up are written in each pet's journal, on the chat tab with its keepsakes, tricks, explored places and friends. Pets bring all of it up when they think and chat
+
 ## 0.12.1
 
 - Tapping someone else's pet no longer switches the shop and wardrobe to theirs. They stay yours

@@ -145,13 +145,13 @@ test('sprites drawn facing left are mirrored the other way round', () => {
 test('every action has its keyframes', () => {
   const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
   const seen = new Set();
-  const pets = [pet('a', 'happy'), pet('b'), pet('c', 'sad'), pet('d', 'idle', 'egg'), pet('e')];
+  const pets = [{ ...pet('a', 'happy'), tricks: ['flip', 'bow', 'jump'] }, pet('b'), pet('c', 'sad'), pet('d', 'idle', 'egg'), pet('e')];
   for (const hour of [12, 21.5, 23]) {
     live(pets, { minutes: 120, hour, places: CABIN, messes: [{ left: 40, top: 60 }] }, (life) => {
       Object.values(life).forEach(l => l.action && seen.add(actionAnimation(l).split(' ')[0]));
     });
   }
-  assert.ok(seen.size >= 20, [...seen].join());
+  assert.ok(seen.size >= 23, [...seen].join());
   seen.add('pet-shadow-hop');
   for (const name of seen) assert.ok(css.includes(`@keyframes ${name} `), name);
 });
@@ -278,4 +278,42 @@ test('a pet called to a wall stands on the floor below it, or in the loft or on 
   assert.deepEqual(standingPlace({ left: 60, top: 15 }), { left: 60, top: 24 });
   assert.deepEqual(standingPlace({ left: 20, top: 45 }), { left: 20, top: 50 });
   assert.deepEqual(standingPlace({ left: 99, top: 99 }), { left: 96, top: 97 });
+});
+
+test('a pet shows off the tricks it learned, with a star', () => {
+  const shown = new Set();
+  live([{ ...pet('a', 'happy'), tricks: ['flip', 'bow'] }], { minutes: 30 }, (life, before) => {
+    if (life.a.action !== before.a?.action && ['flip', 'bow'].includes(life.a.action)) {
+      shown.add(life.a.action);
+      assert.equal(life.a.emote, '⭐');
+    }
+  });
+  assert.deepEqual([...shown].sort(), ['bow', 'flip']);
+  // a pet that knows none, and a sad one, do not
+  live([pet('b', 'happy'), { ...pet('c', 'sad'), tricks: ['flip'] }], { minutes: 30 }, (life) => {
+    assert.notEqual(life.b.action, 'flip');
+    assert.notEqual(life.c.action, 'flip');
+  });
+  assert.equal(shadowAnimation({ action: 'jump' }), 'pet-shadow-hop 900ms ease-in-out 1');
+});
+
+test('pets would rather play with a good friend', () => {
+  const met = { b: 0, c: 0 };
+  const pets = [{ ...pet('a', 'happy'), friends: { b: 100 } }, pet('b'), pet('c')];
+  live(pets, { minutes: 240, spots: [...SPOTS, { left: 40, top: 70 }] }, (life, before) => {
+    const greet = life.a.queue?.[0];
+    if (greet?.action === 'greet' && before.a?.queue?.[0]?.action !== 'greet') met[greet.with] += 1;
+  });
+  assert.ok(met.b > met.c * 2, JSON.stringify(met));
+});
+
+test('two pets who just talked get together, once', () => {
+  const meeting = { a: 'a', b: 'b', key: 7 };
+  let life = step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 12 });
+  life = step(life, [pet('a'), pet('b')], SPOTS, { now: 500, hour: 12, meeting });
+  assert.deepEqual([life.a.action, life.a.at.left, life.a.queue], ['walk', 16, [{ action: 'greet', with: 'b' }]]);
+  // once met, the same talk does not send it over again
+  const later = { ...life, a: { ...life.a, action: null, until: 99_999 }, b: { ...life.b, action: null, until: 99_999 } };
+  assert.equal(step(later, [pet('a'), pet('b')], SPOTS, { now: 9000, hour: 12, meeting }).a.action, null);
+  assert.equal(step(later, [pet('a'), pet('b')], SPOTS, { now: 9000, hour: 12, meeting: { ...meeting, key: 8 } }).a.action, 'walk');
 });

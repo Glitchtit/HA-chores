@@ -8,6 +8,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   const unread = pet.mind.unread;
   const [messages, setMessages] = useState([]);
   const [memories, setMemories] = useState([]);
+  const [life, setLife] = useState(null); // journal, keepsakes, tricks, places, friends
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(null); // the text on its way to the pet
   const [error, setError] = useState('');
@@ -15,9 +16,12 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
   const load = useCallback(async () => {
     try {
-      const [msgs, mems] = await Promise.all([api.getPetMessages(petId, activePerson), api.getPetMemories(petId)]);
+      const [msgs, mems, lived] = await Promise.all([
+        api.getPetMessages(petId, activePerson), api.getPetMemories(petId), api.getPetJournal(petId),
+      ]);
       setMessages(msgs);
       setMemories(mems);
+      setLife(lived);
     } catch {
       setError('Could not load the chat.');
     }
@@ -127,6 +131,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             ))}
           </div>
         )}
+        {life && <PetLife life={life} petName={petName} />}
         <details>
           <summary className="text-sm text-gray-300 cursor-pointer">
             🧠 Memories ({memories.length})
@@ -148,5 +153,113 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
         </details>
       </div>
     </>
+  );
+}
+
+const JOURNAL_SHOWN = 8;
+
+/* What the pet has been up to: its journal, tricks, places, keepsakes and friends. */
+function PetLife({ life, petName }) {
+  const [allDays, setAllDays] = useState(false);
+  const learned = life.tricks.filter(t => t.learned);
+  const learning = life.tricks.filter(t => !t.learned);
+  const explored = life.places.filter(p => p.visits > 0);
+  const days = allDays ? life.journal : life.journal.slice(0, JOURNAL_SHOWN);
+  const heading = 'text-xs font-semibold uppercase tracking-wide text-gray-500';
+  const chip = 'bg-gray-700 rounded-full px-3 py-1 text-xs text-gray-300';
+
+  return (
+    <div className="space-y-4 pt-1">
+      <section className="space-y-2">
+        <h4 className={heading}>📖 Journal</h4>
+        {days.length === 0 ? (
+          <p className="text-sm text-gray-500">Nothing written yet. Give {petName} a little time.</p>
+        ) : (
+          <ul className="space-y-2">
+            {days.map(d => (
+              <li key={d.id} className="flex gap-2 text-sm text-gray-300">
+                <span aria-hidden className="w-5 shrink-0 text-center">{d.emoji || '•'}</span>
+                <span className="flex-1 min-w-0 break-words">
+                  {d.text}
+                  <span className="block text-[10px] text-gray-500">
+                    {new Date(`${d.created_at.replace(' ', 'T')}Z`).toLocaleDateString()}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {life.journal.length > JOURNAL_SHOWN && (
+          <button type="button" onClick={() => setAllDays(v => !v)}
+                  className="text-xs text-orange-400 hover:text-orange-300">
+            {allDays ? 'Show less' : `Show all ${life.journal.length}`}
+          </button>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h4 className={heading}>⭐ Tricks</h4>
+        {(learned.length > 0 || learning.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {learned.map(t => <span key={t.id} className={chip}>⭐ {t.label}</span>)}
+            {learning.map(t => (
+              <span key={t.id} className={`${chip} text-gray-400`}>{t.label} · {t.progress}/{t.needed}</span>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-gray-500">
+          {life.can_learn
+            ? `Teach ${petName} a trick in the chat: ask it to ${Object.values(life.all_tricks).join(', ')}.`
+              + ' It takes three tries, at least an hour apart.'
+            : `${petName} is too young for tricks. Hatch first!`}
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h4 className={heading}>🗺️ Places · {explored.length} of {life.places_total} explored</h4>
+        {life.places.length === 0 ? (
+          <p className="text-xs text-gray-500">{petName} will go exploring once it has hatched.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {life.places.map(p => (
+              <span key={p.id} className={`${chip} ${p.visits ? '' : 'text-gray-500'}`}
+                    title={p.visits ? `${p.visits} ${p.visits === 1 ? 'visit' : 'visits'}` : 'Not explored yet'}>
+                {p.visits ? `${p.emoji} ${p.name}` : '❔'}
+              </span>
+            ))}
+          </div>
+        )}
+        {life.places.length < life.places_total && life.places.length > 0 && (
+          <p className="text-xs text-gray-500">More of the world opens up as {petName} grows.</p>
+        )}
+      </section>
+
+      {life.keepsakes.length > 0 && (
+        <section className="space-y-2">
+          <h4 className={heading}>🎒 Keepsakes</h4>
+          <ul className="flex flex-wrap gap-2">
+            {life.keepsakes.map(k => (
+              <li key={k.id} className={chip}>{k.emoji} {k.name}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {life.friends.length > 0 && (
+        <section className="space-y-2">
+          <h4 className={heading}>💞 Friends</h4>
+          <ul className="space-y-1">
+            {life.friends.map(f => (
+              <li key={f.person_id} className="flex items-center gap-2 text-sm text-gray-300">
+                <span className="w-28 truncate">{f.name}</span>
+                <span className="flex-1 h-1.5 rounded-full bg-gray-700 overflow-hidden">
+                  <span className="block h-full bg-pink-500" style={{ width: `${f.closeness}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }

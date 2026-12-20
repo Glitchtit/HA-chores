@@ -97,6 +97,8 @@ export const sendPetMessage = (entityId, sender, text) =>
   api.post(`/pets/${entityId}/messages`, { sender, text }).then(r => r.data);
 export const markPetMessagesSeen = (entityId) =>
   api.put(`/pets/${entityId}/messages/seen`).then(r => r.data);
+export const getPetJournal = (entityId) =>
+  api.get(`/pets/${entityId}/journal`).then(r => r.data);
 export const getPetMemories = (entityId) =>
   api.get(`/pets/${entityId}/memories`).then(r => r.data);
 export const deletePetMemory = (entityId, memoryId) =>

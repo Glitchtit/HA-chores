@@ -547,7 +547,7 @@ function ThoughtBubble({ sceneRef, thinkers }) {
   const ref = useRef(null);
   const [turn, setTurn] = useState(0);
   const [pos, setPos] = useState(null);
-  const { person_id: petId, name, thought } = thinkers[turn % thinkers.length];
+  const { person_id: petId, name, thought, icon = '💭' } = thinkers[turn % thinkers.length];
 
   useEffect(() => {
     const id = setInterval(() => setTurn(t => t + 1), THOUGHT_MS);
@@ -616,7 +616,7 @@ function ThoughtBubble({ sceneRef, thinkers }) {
         ? { left: pos.left, top: pos.top, maxWidth: pos.maxWidth }
         : { left: 0, top: 0, visibility: 'hidden' }}
     >
-      <span className="font-semibold text-orange-400">{name}</span> 💭 {thought}
+      <span className="font-semibold text-orange-400">{name}</span> {icon} {thought}
     </div>
   );
 }
@@ -626,7 +626,7 @@ function ThoughtBubble({ sceneRef, thinkers }) {
 /* Draws the pets and lets them live: see petLife.js for what they do and when.
  * Kept apart from the scene, so their every move doesn't redraw all of it. */
 function LivingPets({
-  sceneRef, pets, spots, places, messes, myId, celebratingId, pettedId, pettedKey, petName, onPetClick,
+  sceneRef, pets, spots, places, messes, meeting, myId, celebratingId, pettedId, pettedKey, petName, onPetClick,
 }) {
   const [life, setLife] = useState({});
   const residents = pets.map(pet => ({
@@ -634,9 +634,11 @@ function LivingPets({
     stage: pet.stage,
     state: stateFor(pet, pet.person_id === celebratingId, pettedId),
     celebrating: pet.person_id === celebratingId,
+    tricks: pet.mind?.tricks || [],
+    friends: pet.mind?.friends || {},
   }));
   const latest = useRef({});
-  Object.assign(latest.current, { residents, spots, places, messes, myId });
+  Object.assign(latest.current, { residents, spots, places, messes, meeting, myId });
   const tickRef = useRef();
 
   useLayoutEffect(() => {
@@ -654,6 +656,7 @@ function LivingPets({
         messes: world.messes,
         pointer: world.pointer,
         call,
+        meeting: world.meeting,
       }));
     };
     tickRef.current = tick;
@@ -1105,9 +1108,20 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   const myPet = household?.pets?.find(p => p.person_id === viewedPerson);
   const petName = (pet) => pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
   const alive = !!household?.pets?.some(p => p.mind); // the AI is set up
-  const thinkers = (household?.pets || [])
-    .filter(p => p.mind?.thought)
-    .map(p => ({ person_id: p.person_id, name: petName(p), thought: p.mind.thought }));
+  // Pets out exploring are not in the house
+  const atHome = (household?.pets || []).filter(p => !p.mind?.away);
+  const homeIds = new Set(atHome.map(p => p.person_id));
+  // The latest talk between two pets at home, line by line, then everyone's thoughts
+  const talk = household?.talks?.find(t => homeIds.has(t.a) && homeIds.has(t.b));
+  const byPerson = new Map(atHome.map(p => [p.person_id, p]));
+  const thinkers = [
+    ...(talk?.lines || []).map(line => ({
+      person_id: line.person_id, name: petName(byPerson.get(line.person_id)), thought: line.text, icon: '💬',
+    })),
+    ...atHome.filter(p => p.mind?.thought)
+      .map(p => ({ person_id: p.person_id, name: petName(p), thought: p.mind.thought })),
+  ];
+  const meeting = talk && { a: talk.a, b: talk.b, key: talk.id };
   const unread = household?.pets?.find(p => p.person_id === activePerson)?.mind?.unread > 0;
   const activeMessCategories = household
     ? Object.entries(household.shared.mess_counts).filter(([, v]) => v > 0)
@@ -1297,7 +1311,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
 
               <LivingPets
                 sceneRef={sceneRef}
-                pets={household.pets}
+                pets={atHome}
+                meeting={meeting}
                 spots={displaySpots.pet}
                 places={places}
                 messes={messSpots}
@@ -1388,6 +1403,15 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
           {myPet.mind && (
             <>
               <Bar value={myPet.mind.company} label="💬 Company" color="bg-amber-500" />
+              {myPet.mind.away && (
+                <p className="text-sm text-gray-300">
+                  🧭 Out exploring {myPet.mind.away.name} {myPet.mind.away.emoji}
+                  <span className="block text-xs text-gray-500">
+                    Back around {new Date(`${myPet.mind.away.until.replace(' ', 'T')}Z`)
+                      .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </p>
+              )}
               {myPet.mind.want && (
                 <p className="text-sm text-gray-300">
                   🌠 Wants: {myPet.mind.want}

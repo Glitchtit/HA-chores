@@ -12,6 +12,7 @@ import asyncio
 import json
 
 import pet_brain
+import pet_world
 import pets
 from database import get_connection
 from routers.persons import sync_persons_from_ha
@@ -244,6 +245,36 @@ async def list_pet_memories(person_id: str):
         (person_id,),
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+@router.get("/{person_id}/journal")
+async def get_pet_journal(person_id: str):
+    """The pet's life so far: journal, keepsakes, tricks, places and friends."""
+    conn = get_connection()
+    _require_person(conn, person_id)
+    stage = pets.get_pet_view(conn, person_id)["stage"]
+    been = pet_world.visits(conn, person_id)
+    close = pet_world.friends(conn, person_id)
+    names = {r["entity_id"]: r["pet_name"] or f"{r['name']}'s pet" for r in conn.execute(
+        """SELECT p.entity_id, p.name, ps.pet_name FROM persons p
+           LEFT JOIN pet_states ps ON ps.person_id = p.entity_id""")}
+    return {
+        "journal": pet_world.journal(conn, person_id),
+        "keepsakes": pet_world.keepsakes(conn, person_id),
+        "tricks": pet_world.tricks(conn, person_id),
+        "can_learn": stage != "egg",
+        "all_tricks": pet_world.TRICKS,
+        "places": [
+            {"id": p.id, "name": p.name, "emoji": p.emoji, "visits": been.get(p.id, 0)}
+            for p in pet_world.places_for(stage)
+        ],
+        "places_total": len(pet_world.PLACES),
+        "friends": sorted(
+            ({"person_id": k, "name": names.get(k, k), "closeness": v}
+             for k, v in close.items() if k in names),
+            key=lambda f: -f["closeness"],
+        ),
+    }
 
 
 @router.delete("/{person_id}/memories/{memory_id}")

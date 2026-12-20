@@ -53,4 +53,4 @@ python -m pytest -q
 - Gamification: XP → levels (sqrt curve), streaks, 10 predefined badges
 - Persons synced from HA on startup + periodic refresh
 - Notifications via HA Supervisor API → `notify.mobile_app_*`
-- Living pets (`app/pet_brain.py`): the only AI code. Talks to the llama.cpp server in the `ai_url` option (empty = off), always with the model that server already has loaded. Pet minds live in `pet_minds`, `pet_memories` and `pet_messages`; never write them into `pet_states`, because that would block undoing a chore
+- Living pets (`app/pet_brain.py`): the only AI code. Talks to the llama.cpp server in the `ai_url` option (empty = off), always with the model that server already has loaded. Pet minds live in `pet_minds`, `pet_memories` and `pet_messages`; what the pets do with their lives (tricks, trips, keepsakes, friendships, the journal) is stored by `app/pet_world.py` in the other `pet_*` tables; never write them into `pet_states`, because that would block undoing a chore
