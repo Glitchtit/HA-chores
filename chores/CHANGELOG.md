@@ -1,3 +1,7 @@
+## 0.9.4
+
+- Pet effects (snow, leaves, hearts and the rest) are calmer. The pieces are smaller, drift and fade slowly on their own over 6 seconds instead of jumping between pictures every 1.3, and stay behind the pet instead of covering it
+
 ## 0.9.3
 
 - The flower crown and spring laurel are redrawn as worn on the head, seen from the front, instead of as flat wreaths seen from above

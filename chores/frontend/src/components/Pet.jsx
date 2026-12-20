@@ -430,14 +430,7 @@ function PetWithCosmetics({ design, state, stage, equipped, flip, className = ''
       style={flip ? { transform: 'scaleX(-1)' } : undefined}
     >
       <div className={`relative ${anim}`}>
-        <SpriteFrame
-          design={design}
-          state={state}
-          stage={stage}
-          animated={false}
-          className="w-full block"
-        />
-        {/* Particle overlay — moves with the pet via the shared wrapper animation */}
+        {/* Particle effect — behind the pet, moves with it via the shared wrapper animation */}
         {particle && (
           particleImg ? (
             <img
@@ -452,6 +445,13 @@ function PetWithCosmetics({ design, state, stage, equipped, flip, className = ''
             </span>
           )
         )}
+        <SpriteFrame
+          design={design}
+          state={state}
+          stage={stage}
+          animated={false}
+          className="relative w-full block"
+        />
         {/* Hat overlay — sits on the head of this sprite, rides the animation */}
         {hat && (
           <div
