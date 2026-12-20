@@ -1,6 +1,6 @@
 """Tests for the scheduler module."""
 
-import sys, os, json
+import sys, os, json, time
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -152,6 +152,43 @@ class TestGenerateInstances:
             (today + timedelta(days=3)).isoformat(),
             (today + timedelta(days=6)).isoformat(),
         ]
+
+    def test_every_n_days_anchor_uses_local_date(self, tmp_db):
+        from scheduler import generate_instances
+        from datetime import datetime, time as dt_time
+
+        old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "UTC-14"  # POSIX: 14 h ahead of UTC
+        time.tzset()
+        try:
+            today = date.today()
+            # created_at is stored in UTC: 00:30 local today is yesterday in UTC.
+            created_at = (
+                datetime.combine(today, dt_time(0, 30)) - timedelta(hours=14)
+            ).strftime("%Y-%m-%d %H:%M:%S")
+            tmp_db.execute(
+                """INSERT INTO chores (id, name, recurrence, active, created_at)
+                   VALUES (1, 'Water plants', 'every:2', 1, ?)""",
+                (created_at,),
+            )
+            tmp_db.commit()
+
+            generate_instances(days_ahead=4)
+
+            rows = tmp_db.execute(
+                "SELECT due_date FROM chore_instances WHERE chore_id = 1 ORDER BY due_date"
+            ).fetchall()
+            dates = [row["due_date"] for row in rows]
+            assert dates == [
+                today.isoformat(),
+                (today + timedelta(days=2)).isoformat(),
+            ]
+        finally:
+            if old_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old_tz
+            time.tzset()
 
     def test_rotation_advances_across_days(self, tmp_db):
         from scheduler import generate_instances
