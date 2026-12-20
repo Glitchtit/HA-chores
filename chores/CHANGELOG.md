@@ -1,3 +1,7 @@
+## 0.12.1
+
+- Tapping someone else's pet no longer switches the shop and wardrobe to theirs. They stay yours
+
 ## 0.12.0
 
 - The unlockable backgrounds are redrawn as rooms with the cabin's layout: a flower cottage (Meadow), a beach hut (Beach), a treehouse (Forest), a spaceship cabin (Outer Space) and an arctic lodge under the northern lights (Aurora). The window, loft, ladder, fireplace, bed, water bowl and rug are where they are in the cabin, so pets no longer stand in the sky or in the sea

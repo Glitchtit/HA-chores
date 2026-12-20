@@ -1184,7 +1184,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
       <div className="space-y-4 max-w-3xl mx-auto">
         {tabStrip}
         <PetShop
-          personId={viewedPerson}
+          // your own shop, whichever pet you last tapped; on a shared screen, the tapped pet's
+          personId={activePerson || viewedPerson}
           viewMode={subTab}
           onChange={load}
         />
