@@ -36,13 +36,13 @@ export const HATS = {
   hat_cat_ears:     [0.5, 0.35, 0.58],
   hat_fox_ears:     [0.5, 0.47, 0.48],
   hat_bunny_ears:   [0.5, 0.52, 0.42],
-  hat_flower_crown: [0.5, 0.83, 0.85],
+  hat_flower_crown: [0.5, 0.44, 0.78],
   hat_santa:        [0.39, 0.64, 0.57],
   hat_sun:          [0.5, 0.69, 0.48],
   hat_beret:        [0.52, 0.6, 0.55],
   hat_graduate:     [0.5, 0.62, 0.48],
-  hat_halo:         [0.5, 0.85, 0.75],
-  hat_laurel:       [0.5, 0.85, 0.9],
+  hat_halo:         [0.5, 0.74, 0.85],
+  hat_laurel:       [0.5, 0.43, 0.76],
 };
 
 /* Box for the hat image in percent of the pet sprite. The sprite falls back

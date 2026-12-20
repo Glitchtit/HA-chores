@@ -1,3 +1,8 @@
+## 0.9.3
+
+- The flower crown and spring laurel are redrawn as worn on the head, seen from the front, instead of as flat wreaths seen from above
+- The flower crown, halo and golden crown are see-through where they should be. They had a grey checkerboard painted in. The halo is redrawn and floats level above the head
+
 ## 0.9.2
 
 - Hats sit on the pet's head. They used to go in the same spot on every sprite, so they floated beside or above the head on some pets, most visibly the mythic ones. Each hat is now placed and sized for the pet's design, stage and mood
