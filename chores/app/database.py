@@ -178,7 +178,8 @@ CREATE TABLE IF NOT EXISTS pet_minds (
     away_until      TIMESTAMP,
     explored_on     TEXT,       -- local dates: once a day each
     talked_on       TEXT,
-    grown_stage     TEXT        -- the stage it last grew into
+    grown_stage     TEXT,       -- the stage it last grew into
+    invented_on     TEXT        -- last night it invented a hobby or made a wish
 );
 
 CREATE TABLE IF NOT EXISTS pet_memories (
@@ -260,6 +261,32 @@ CREATE TABLE IF NOT EXISTS pet_talks (
     lines       TEXT NOT NULL,   -- JSON [{person_id, text}]
     topic       TEXT DEFAULT '',
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- v0.14.0: pets grow on their own (pet_hobbies.py, pet_wishes.py)
+CREATE TABLE IF NOT EXISTS pet_hobbies (
+    person_id     TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    id            TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    emoji         TEXT DEFAULT '',
+    place         TEXT NOT NULL,
+    moves         TEXT NOT NULL,   -- JSON list of move names
+    line          TEXT DEFAULT '',
+    strength      INTEGER DEFAULT 40,
+    origin        TEXT DEFAULT 'chat',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    done_at       TIMESTAMP,
+    mentioned_at  TIMESTAMP,
+    PRIMARY KEY (person_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS pet_things (
+    person_id   TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,
+    key         TEXT NOT NULL,
+    value       TEXT NOT NULL,   -- JSON
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (person_id, kind, key)
 );
 
 CREATE TABLE IF NOT EXISTS pending_celebrations (
@@ -491,6 +518,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("pet_minds", "explored_on", "TEXT DEFAULT NULL"),
         ("pet_minds", "talked_on", "TEXT DEFAULT NULL"),
         ("pet_minds", "grown_stage", "TEXT DEFAULT NULL"),
+        # pet_minds columns (v0.14.0 — pets grow on their own)
+        ("pet_minds", "invented_on", "TEXT DEFAULT NULL"),
     ]
     for table, col, defn in migrations:
         try:

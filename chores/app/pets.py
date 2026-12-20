@@ -176,14 +176,18 @@ def mood_from(happiness: int, cleanliness: int) -> str:
 
 # ── Mind (written by pet_brain, v0.9.0) ───────────────────────────────────────
 
-def ai_url() -> str:
-    """Base URL of the local AI server; empty means the pets do not think."""
+def option(name: str) -> str:
+    """One add-on option as text; empty when unset or unreadable."""
     try:
         with open(os.environ.get("OPTIONS_PATH", "/data/options.json")) as f:
-            url = (json.load(f).get("ai_url") or "").strip()
+            return str(json.load(f).get(name) or "").strip()
     except (OSError, ValueError):
         return ""
-    return url.rstrip("/").removesuffix("/v1")
+
+
+def ai_url() -> str:
+    """Base URL of the local AI server; empty means the pets do not think."""
+    return option("ai_url").rstrip("/").removesuffix("/v1")
 
 
 def mind_row(conn: sqlite3.Connection, person_id: str) -> sqlite3.Row:

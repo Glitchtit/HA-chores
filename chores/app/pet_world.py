@@ -247,7 +247,7 @@ def recent_talks(conn: sqlite3.Connection) -> list[dict]:
 
 # ── Journal ───────────────────────────────────────────────────────────────────
 
-JOURNAL_KINDS = ("explore", "trick", "friend", "grow", "dream")
+JOURNAL_KINDS = ("explore", "trick", "friend", "grow", "dream", "hobby", "wish")
 JOURNAL_KEPT = 200
 
 
