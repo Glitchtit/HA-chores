@@ -1,0 +1,149 @@
+"""Wishes: what a pet wants to be able to do that its moves can't express.
+A wish many pets share is sent to the code agent as a GitHub issue, after the
+household had a day to stop it; when the agent's change ships, its id appears
+in pet_growth_shipped.json and the pets' wish comes true.
+
+Only scrub()bed text is stored, so nothing private can leave the house.
+"""
+
+import json
+import os
+import re
+import sqlite3
+
+import pet_world
+
+STATUSES = ("open", "dream", "ready", "filed", "shipped", "dropped")
+WISH_CHARS = 400
+MIN_PRESSURE = 2
+READY_EVERY_DAYS = 7
+VETO_HOURS = 24
+FILED_DAYS = 14
+SHIPPED_PATH = os.path.join(os.path.dirname(__file__), "pet_growth_shipped.json")
+_LINK = re.compile(r"(https?://|www\.)\S*", re.IGNORECASE)
+
+
+def _replace_words(text: str, names: list[str], by: str) -> str:
+    for name in sorted({n for n in names if n}, key=len, reverse=True):
+        text = re.sub(rf"\b{re.escape(name)}\b", by, text, flags=re.IGNORECASE)
+    return text
+
+
+def scrub(conn: sqlite3.Connection, text: str) -> str:
+    """The wish without people's names, pet names or links."""
+    people = [r[0] for r in conn.execute("SELECT name FROM persons")]
+    pet_names = [r[0] for r in conn.execute("SELECT pet_name FROM pet_states")]
+    text = _LINK.sub("", str(text or ""))
+    text = _replace_words(_replace_words(text, pet_names, "a pet"), people, "someone")
+    return re.sub(r"\s+", " ", text).strip()[:WISH_CHARS]
+
+
+def _wish(row: sqlite3.Row) -> dict:
+    wish = dict(row)
+    wish["pets"] = json.loads(row["pets"])
+    wish["pressure"] = pressure(wish)
+    return wish
+
+
+def pressure(wish) -> int:
+    """How much the household's pets want it: every wishing counts, every extra pet once more."""
+    pets = wish["pets"] if isinstance(wish["pets"], list) else json.loads(wish["pets"])
+    return wish["count"] + len(pets) - 1
+
+
+def add_wish(conn: sqlite3.Connection, person_id: str, text: str, buildable: bool,
+             same_as: int | None) -> int:
+    """Wish for something; same_as is an open wish that means the same. Returns the wish id."""
+    if same_as:
+        row = conn.execute("SELECT * FROM pet_wishes WHERE id = ? AND status IN ('open', 'dream')",
+                           (same_as,)).fetchone()
+        if row:
+            pets = json.loads(row["pets"])
+            if person_id not in pets:
+                pets.append(person_id)
+            conn.execute(
+                """UPDATE pet_wishes SET count = count + 1, pets = ?, last_at = CURRENT_TIMESTAMP
+                   WHERE id = ?""", (json.dumps(pets), same_as))
+            conn.commit()
+            return same_as
+    cur = conn.execute(
+        "INSERT INTO pet_wishes (text, buildable, pets, status) VALUES (?, ?, ?, ?)",
+        (scrub(conn, text), int(bool(buildable)), json.dumps([person_id]),
+         "open" if buildable else "dream"),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def open_wishes(conn: sqlite3.Connection, person_id: str | None = None) -> list[dict]:
+    """Wishes still being wished, optionally only this pet's, strongest first."""
+    wishes = [_wish(r) for r in conn.execute(
+        "SELECT * FROM pet_wishes WHERE status IN ('open', 'dream') ORDER BY id")]
+    wishes = [w for w in wishes if person_id is None or person_id in w["pets"]]
+    return sorted(wishes, key=lambda w: -w["pressure"])
+
+
+def make_ready(conn: sqlite3.Connection) -> int | None:
+    """Once a week: the strongest buildable wish gets ready to be sent."""
+    recent = conn.execute("SELECT 1 FROM pet_wishes WHERE ready_at > datetime('now', ?)",
+                          (f"-{READY_EVERY_DAYS} days",)).fetchone()
+    if recent:
+        return None
+    wishes = [w for w in open_wishes(conn) if w["status"] == "open" and w["pressure"] >= MIN_PRESSURE]
+    if not wishes:
+        return None
+    wish = wishes[0]
+    conn.execute("UPDATE pet_wishes SET status = 'ready', ready_at = CURRENT_TIMESTAMP WHERE id = ?",
+                 (wish["id"],))
+    for person_id in wish["pets"]:
+        pet_world.write_journal(conn, person_id, "wish", f"I made a wish: {wish['text']}", "🌠")
+    conn.commit()
+    return wish["id"]
+
+
+def veto(conn: sqlite3.Connection, wish_id: int) -> bool:
+    """Someone in the house said don't send it. Only while it is waiting."""
+    cur = conn.execute("UPDATE pet_wishes SET status = 'dropped' WHERE id = ? AND status = 'ready'",
+                       (wish_id,))
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def due(conn: sqlite3.Connection) -> list[dict]:
+    """Ready wishes whose day to be stopped is over."""
+    return [_wish(r) for r in conn.execute(
+        "SELECT * FROM pet_wishes WHERE status = 'ready' AND ready_at <= datetime('now', ?)",
+        (f"-{VETO_HOURS} hours",))]
+
+
+def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
+    """Wishes whose code shipped come true."""
+    try:
+        with open(path) as f:
+            shipped = {int(i) for i in json.load(f).get("shipped", [])}
+    except (OSError, ValueError, TypeError):
+        return
+    for row in conn.execute("SELECT * FROM pet_wishes WHERE status = 'filed'").fetchall():
+        if row["id"] in shipped:
+            conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
+            for person_id in json.loads(row["pets"]):
+                pet_world.write_journal(conn, person_id, "wish", f"My wish came true: {row['text']}", "✨")
+    conn.commit()
+
+
+def expire(conn: sqlite3.Connection) -> None:
+    """A wish that never shipped goes back to being wished, half as strongly."""
+    conn.execute(
+        """UPDATE pet_wishes SET status = 'open', count = MAX(1, count / 2)
+           WHERE status = 'filed' AND filed_at <= datetime('now', ?)""",
+        (f"-{FILED_DAYS} days",))
+    conn.commit()
+
+
+def wishes_of(conn: sqlite3.Connection, person_id: str) -> list[dict]:
+    """This pet's wishes for its page, newest first."""
+    return [{"id": w["id"], "text": w["text"], "status": w["status"], "pressure": w["pressure"],
+             "pets": len(w["pets"]), "ready_at": w["ready_at"]}
+            for w in (_wish(r) for r in conn.execute(
+                "SELECT * FROM pet_wishes WHERE status != 'dropped' ORDER BY id DESC"))
+            if person_id in w["pets"]]

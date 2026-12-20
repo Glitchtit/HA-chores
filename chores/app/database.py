@@ -289,6 +289,21 @@ CREATE TABLE IF NOT EXISTS pet_things (
     PRIMARY KEY (person_id, kind, key)
 );
 
+CREATE TABLE IF NOT EXISTS pet_wishes (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    text          TEXT NOT NULL,      -- scrubbed: no names, no links
+    buildable     INTEGER DEFAULT 1,
+    count         INTEGER DEFAULT 1,
+    pets          TEXT NOT NULL,      -- JSON list of person ids whose pets wish it
+    status        TEXT DEFAULT 'open',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    ready_at      TIMESTAMP,
+    filed_at      TIMESTAMP,
+    issue_number  INTEGER,
+    issue_url     TEXT
+);
+
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
