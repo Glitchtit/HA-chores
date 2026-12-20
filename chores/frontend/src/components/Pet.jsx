@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
 import { hatBox } from '../utils/hats';
+import { actionAnimation, isMirrored, step, tripMs } from '../utils/petLife';
 import PetChat from './PetChat';
 import PetShop from './PetShop';
 
@@ -58,33 +59,41 @@ import bluePetted     from '../assets/pets/blue_black/petted.png';
 import stageOrangeEggIdle      from '../assets/pets/orange_black/stages/egg/idle.png';
 import stageOrangeEggHappy     from '../assets/pets/orange_black/stages/egg/happy.png';
 import stageOrangeEggPetted    from '../assets/pets/orange_black/stages/egg/petted.png';
-import stageOrangeBabyIdle     from '../assets/pets/orange_black/stages/baby/idle.png';
+import stageOrangeBabyIdle     from '../assets/pets/orange_black/stages/baby/idle.webp';
 import stageOrangeBabyHappy    from '../assets/pets/orange_black/stages/baby/happy.png';
 import stageOrangeBabyPetted   from '../assets/pets/orange_black/stages/baby/petted.png';
-import stageOrangeTeenIdle     from '../assets/pets/orange_black/stages/teen/idle.png';
+import stageOrangeBabySleep from '../assets/pets/orange_black/stages/baby/sleep.png';
+import stageOrangeTeenIdle     from '../assets/pets/orange_black/stages/teen/idle.webp';
 import stageOrangeTeenHappy    from '../assets/pets/orange_black/stages/teen/happy.png';
 import stageOrangeTeenPetted   from '../assets/pets/orange_black/stages/teen/petted.png';
+import stageOrangeTeenSleep from '../assets/pets/orange_black/stages/teen/sleep.png';
 import stageOrangeAdultIdle    from '../assets/pets/orange_black/stages/adult/idle.webp';
 import stageOrangeAdultHappy   from '../assets/pets/orange_black/stages/adult/happy.png';
 import stageOrangeAdultPetted  from '../assets/pets/orange_black/stages/adult/petted.png';
+import stageOrangeAdultSleep from '../assets/pets/orange_black/stages/adult/sleep.png';
 import stageOrangeMythicIdle   from '../assets/pets/orange_black/stages/mythic/idle.webp';
 import stageOrangeMythicHappy  from '../assets/pets/orange_black/stages/mythic/happy.png';
 import stageOrangeMythicPetted from '../assets/pets/orange_black/stages/mythic/petted.png';
+import stageOrangeMythicSleep from '../assets/pets/orange_black/stages/mythic/sleep.png';
 import stageBlueEggIdle        from '../assets/pets/blue_black/stages/egg/idle.png';
 import stageBlueEggHappy       from '../assets/pets/blue_black/stages/egg/happy.png';
 import stageBlueEggPetted      from '../assets/pets/blue_black/stages/egg/petted.png';
-import stageBlueBabyIdle       from '../assets/pets/blue_black/stages/baby/idle.png';
+import stageBlueBabyIdle       from '../assets/pets/blue_black/stages/baby/idle.webp';
 import stageBlueBabyHappy      from '../assets/pets/blue_black/stages/baby/happy.png';
 import stageBlueBabyPetted     from '../assets/pets/blue_black/stages/baby/petted.png';
-import stageBlueTeenIdle       from '../assets/pets/blue_black/stages/teen/idle.png';
+import stageBlueBabySleep from '../assets/pets/blue_black/stages/baby/sleep.png';
+import stageBlueTeenIdle       from '../assets/pets/blue_black/stages/teen/idle.webp';
 import stageBlueTeenHappy      from '../assets/pets/blue_black/stages/teen/happy.png';
 import stageBlueTeenPetted     from '../assets/pets/blue_black/stages/teen/petted.png';
+import stageBlueTeenSleep from '../assets/pets/blue_black/stages/teen/sleep.png';
 import stageBlueAdultIdle      from '../assets/pets/blue_black/stages/adult/idle.webp';
 import stageBlueAdultHappy     from '../assets/pets/blue_black/stages/adult/happy.png';
 import stageBlueAdultPetted    from '../assets/pets/blue_black/stages/adult/petted.png';
+import stageBlueAdultSleep from '../assets/pets/blue_black/stages/adult/sleep.png';
 import stageBlueMythicIdle     from '../assets/pets/blue_black/stages/mythic/idle.webp';
 import stageBlueMythicHappy    from '../assets/pets/blue_black/stages/mythic/happy.png';
 import stageBlueMythicPetted   from '../assets/pets/blue_black/stages/mythic/petted.png';
+import stageBlueMythicSleep from '../assets/pets/blue_black/stages/mythic/sleep.png';
 // Cosmetic overlays (v0.5.1, v0.6.1 expansion)
 import hatParty       from '../assets/pets/cosmetics/hats/hat_party.png';
 import hatCrown       from '../assets/pets/cosmetics/hats/hat_crown.png';
@@ -242,18 +251,18 @@ const SPRITES = {
 // `sad` is intentionally not generated per-stage — it falls back gracefully.
 const STAGE_SPRITES = {
   orange_black: {
-    egg:    { idle: stageOrangeEggIdle,    happy: stageOrangeEggHappy,    petted: stageOrangeEggPetted    },
-    baby:   { idle: stageOrangeBabyIdle,   happy: stageOrangeBabyHappy,   petted: stageOrangeBabyPetted   },
-    teen:   { idle: stageOrangeTeenIdle,   happy: stageOrangeTeenHappy,   petted: stageOrangeTeenPetted   },
-    adult:  { idle: stageOrangeAdultIdle,  happy: stageOrangeAdultHappy,  petted: stageOrangeAdultPetted  },
-    mythic: { idle: stageOrangeMythicIdle, happy: stageOrangeMythicHappy, petted: stageOrangeMythicPetted },
+    egg:    { idle: stageOrangeEggIdle,    happy: stageOrangeEggHappy,    petted: stageOrangeEggPetted, sleep: stageOrangeEggIdle },
+    baby:   { idle: stageOrangeBabyIdle,   happy: stageOrangeBabyHappy,   petted: stageOrangeBabyPetted, sleep: stageOrangeBabySleep },
+    teen:   { idle: stageOrangeTeenIdle,   happy: stageOrangeTeenHappy,   petted: stageOrangeTeenPetted, sleep: stageOrangeTeenSleep },
+    adult:  { idle: stageOrangeAdultIdle,  happy: stageOrangeAdultHappy,  petted: stageOrangeAdultPetted, sleep: stageOrangeAdultSleep },
+    mythic: { idle: stageOrangeMythicIdle, happy: stageOrangeMythicHappy, petted: stageOrangeMythicPetted, sleep: stageOrangeMythicSleep },
   },
   blue_black: {
-    egg:    { idle: stageBlueEggIdle,    happy: stageBlueEggHappy,    petted: stageBlueEggPetted    },
-    baby:   { idle: stageBlueBabyIdle,   happy: stageBlueBabyHappy,   petted: stageBlueBabyPetted   },
-    teen:   { idle: stageBlueTeenIdle,   happy: stageBlueTeenHappy,   petted: stageBlueTeenPetted   },
-    adult:  { idle: stageBlueAdultIdle,  happy: stageBlueAdultHappy,  petted: stageBlueAdultPetted  },
-    mythic: { idle: stageBlueMythicIdle, happy: stageBlueMythicHappy, petted: stageBlueMythicPetted },
+    egg:    { idle: stageBlueEggIdle,    happy: stageBlueEggHappy,    petted: stageBlueEggPetted, sleep: stageBlueEggIdle },
+    baby:   { idle: stageBlueBabyIdle,   happy: stageBlueBabyHappy,   petted: stageBlueBabyPetted, sleep: stageBlueBabySleep },
+    teen:   { idle: stageBlueTeenIdle,   happy: stageBlueTeenHappy,   petted: stageBlueTeenPetted, sleep: stageBlueTeenSleep },
+    adult:  { idle: stageBlueAdultIdle,  happy: stageBlueAdultHappy,  petted: stageBlueAdultPetted, sleep: stageBlueAdultSleep },
+    mythic: { idle: stageBlueMythicIdle, happy: stageBlueMythicHappy, petted: stageBlueMythicPetted, sleep: stageBlueMythicSleep },
   },
 };
 
@@ -301,12 +310,16 @@ const COSMETIC_IMG = {
   plate_silver:      plateSilver,
 };
 
-const STATE_ANIM = {
-  idle:   'animate-[pet-breathe_2.4s_ease-in-out_infinite]',
-  happy:  'animate-[pet-bounce_0.6s_ease-in-out_infinite]',
-  sad:    'animate-[pet-droop_2.6s_ease-in-out_infinite]',
-  petted: 'animate-[pet-petted_0.5s_ease-in-out]',
-};
+/* What a pet does between its actions. `rhythm` differs per pet, so they don't
+ * all breathe in step. */
+function restAnimation(state, celebrating, rhythm) {
+  if (celebrating) return 'pet-bounce 0.6s ease-in-out infinite';
+  if (state === 'petted') return 'pet-petted 0.5s ease-in-out';
+  const offset = `${-1.3 * rhythm}s infinite`;
+  if (state === 'sad') return `pet-droop 2.6s ease-in-out ${offset}`;
+  const seconds = { happy: 1.6, sleep: 4.6 }[state] || 2.4 + (rhythm % 4) * 0.35;
+  return `pet-breathe ${seconds}s ease-in-out ${offset}`;
+}
 
 const MOOD_TONE = {
   ecstatic: 'text-emerald-300',
@@ -372,22 +385,19 @@ function Bar({ value, label, color }) {
   );
 }
 
-function SpriteFrame({ design, state, stage, animated = true, className = '', style = {} }) {
+function SpriteFrame({ design, state, stage, className = '', style = {} }) {
   // Pick the stage+state sprite when available, otherwise fall back to the
   // base SPRITES map (which only has the adult-form happy/sad/petted).
   const stageSrc = stage && STAGE_SPRITES[design]?.[stage]?.[state];
   const src = stageSrc
     || SPRITES[design]?.[state]
     || SPRITES.orange_black.idle;
-  // When composed under PetWithCosmetics the animation runs on a shared
-  // wrapper so cosmetics move with the body — pass animated={false} there.
-  const anim = animated ? (STATE_ANIM[state] || STATE_ANIM.idle) : '';
   return (
     <img
       key={`${design}-${state}-${stage || ''}`}
       src={src}
       alt=""
-      className={`pixelated ${anim} ${className}`}
+      className={`pixelated ${className}`}
       style={{ objectFit: 'contain', ...style }}
     />
   );
@@ -414,22 +424,21 @@ function StaticPreview({ design, stage, size = 48 }) {
  * orbiting around). Falls back to nothing when no cosmetics are equipped.
  *
  * Layout: outer wrapper carries the optional flip; inner wrapper carries the
- * shared state animation so the body, hat, and particle transform together
- * during the happy/sad/petted/idle motions. Keeping flip and animation on
- * separate elements avoids the CSS-animation-vs-inline-transform conflict. */
-function PetWithCosmetics({ design, state, stage, equipped, flip, className = '' }) {
+ * shared `animation` so the body, hat, and particle move together. Keeping
+ * flip and animation on separate elements avoids the
+ * CSS-animation-vs-inline-transform conflict. */
+function PetWithCosmetics({ design, state, stage, equipped, flip, animation, className = '' }) {
   const hat = equipped?.hat;
   const particle = equipped?.particle;
   const hatImg = hat && COSMETIC_IMG[hat.id];
   const particleImg = particle && COSMETIC_IMG[particle.id];
-  const anim = STATE_ANIM[state] || STATE_ANIM.idle;
 
   return (
     <div
       className={`relative inline-block ${className}`}
       style={flip ? { transform: 'scaleX(-1)' } : undefined}
     >
-      <div className={`relative ${anim}`}>
+      <div className="relative" style={{ animation, transformOrigin: '50% 90%' }}>
         {/* Particle effect — behind the pet, moves with it via the shared wrapper animation */}
         {particle && (
           particleImg ? (
@@ -449,7 +458,6 @@ function PetWithCosmetics({ design, state, stage, equipped, flip, className = ''
           design={design}
           state={state}
           stage={stage}
-          animated={false}
           className="relative w-full block"
         />
         {/* Hat overlay — sits on the head of this sprite, rides the animation */}
@@ -529,8 +537,14 @@ function ThoughtBubble({ sceneRef, thinkers }) {
 
   const place = useCallback(() => {
     const scene = sceneRef.current;
-    const pet = scene?.querySelector(`[data-pet="${CSS.escape(petId)}"]`)?.getBoundingClientRect();
-    if (!pet || !ref.current) return;
+    const petEl = scene?.querySelector(`[data-pet="${CSS.escape(petId)}"]`);
+    if (!petEl || !ref.current) return;
+    // Nothing to say while asleep or on the way somewhere
+    if (petEl.dataset.asleep || petEl.getAnimations().length > 0) {
+      setPos(null);
+      return;
+    }
+    const pet = petEl.getBoundingClientRect();
     const origin = scene.getBoundingClientRect();
     const inScene = (r) => ({
       left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height,
@@ -560,10 +574,16 @@ function ThoughtBubble({ sceneRef, thinkers }) {
   // Sprites have no height until they load, and the scene scales with the window
   useEffect(() => {
     const scene = sceneRef.current;
+    // Roaming pets: their left and top are CSS transitions
+    const onMove = (e) => { if (e.target.dataset.pet) place(); };
     scene?.addEventListener('load', place, true);
+    scene?.addEventListener('transitionrun', onMove);
+    scene?.addEventListener('transitionend', onMove);
     window.addEventListener('resize', place);
     return () => {
       scene?.removeEventListener('load', place, true);
+      scene?.removeEventListener('transitionrun', onMove);
+      scene?.removeEventListener('transitionend', onMove);
       window.removeEventListener('resize', place);
     };
   }, [sceneRef, place]);
@@ -580,6 +600,99 @@ function ThoughtBubble({ sceneRef, thinkers }) {
       <span className="font-semibold text-orange-400">{name}</span> 💭 {thought}
     </div>
   );
+}
+
+/* ── The pets in the house ────────────────────────────────────────────────── */
+
+/* Draws the pets and lets them live: see petLife.js for what they do and when.
+ * Kept apart from the scene, so their every move doesn't redraw all of it. */
+function LivingPets({ pets, spots, celebratingId, pettedId, pettedKey, petName, onPetClick }) {
+  const [life, setLife] = useState({});
+  const residents = pets.map(pet => ({
+    id: pet.person_id,
+    stage: pet.stage,
+    state: stateFor(pet, pet.person_id === celebratingId, pettedId),
+  }));
+  const latest = useRef();
+  latest.current = { residents, spots };
+
+  useLayoutEffect(() => {
+    const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      const { residents: now, spots: places } = latest.current;
+      setLife(prev => step(prev, now, places, {
+        now: Date.now(), hour: new Date().getHours(), still: lessMotion.matches,
+      }));
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, []);
+
+  return pets.map((pet, i) => {
+    const me = life[pet.person_id];
+    if (!me) return null; // first paint, before the first tick
+    const spot = spots[me.spot % spots.length];
+    const design = DESIGNS.includes(pet.pet_design) ? pet.pet_design : 'orange_black';
+    const state = me.asleep ? 'sleep' : residents[i].state;
+    const celebrating = pet.person_id === celebratingId;
+    const trip = `${tripMs(me)}ms linear`;
+    const personName = petName(pet);
+
+    return (
+      <div
+        key={pet.person_id}
+        data-pet={pet.person_id}
+        data-asleep={me.asleep || undefined}
+        data-keep-clear
+        className="absolute group"
+        style={{
+          left: `${spot.left}%`,
+          top: `${spot.top}%`,
+          transform: 'translate(-50%, -100%)',
+          transition: `left ${trip}, top ${trip}`,
+          zIndex: Math.round(spot.top / 5), // whoever stands lower is nearer
+        }}
+      >
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => onPetClick(pet.person_id)}
+            className="block rounded transition-all hover:bg-white/10"
+            title={personName}
+          >
+            <PetWithCosmetics
+              design={design}
+              state={state}
+              stage={pet.stage}
+              equipped={pet.equipped}
+              flip={isMirrored(design, pet.stage, state, me.facesLeft)}
+              animation={(!celebrating && state !== 'petted' && actionAnimation(me))
+                || restAnimation(state, celebrating, i)}
+              className={SPRITE_CLS}
+            />
+          </button>
+          {me.asleep && (
+            <span className="absolute -top-1 right-0 text-xs sm:text-base pointer-events-none animate-[pet-snore_3.5s_ease-in-out_infinite]">💤</span>
+          )}
+          <div data-keep-clear className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
+                          opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+            <span className="text-[9px] sm:text-[10px] bg-gray-900/80 px-1.5 py-0.5 rounded text-gray-200 whitespace-nowrap">
+              {personName}
+            </span>
+          </div>
+          {pet.person_id === pettedId && (
+            <div key={pettedKey} className="absolute inset-x-0 bottom-full pointer-events-none flex justify-center gap-2">
+              <span className="text-lg animate-[heart-float_1s_ease-out_0.1s_forwards] opacity-0">❤️</span>
+              <span className="text-sm animate-[heart-float_1s_ease-out_0.3s_forwards] opacity-0" style={{ marginLeft: '-6px', marginTop: '4px' }}>❤️</span>
+              <span className="text-base animate-[heart-float_1s_ease-out_0s_forwards] opacity-0" style={{ marginLeft: '-4px' }}>❤️</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  });
 }
 
 /* ── Edit-mode ghost sprite (draggable) ───────────────────────────────────── */
@@ -1105,65 +1218,21 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 ))
               }
 
-              {/* All pets */}
-              {household.pets.map((pet, i) => {
-                const spot = displaySpots.pet[i % displaySpots.pet.length];
-                const design = DESIGNS.includes(pet.pet_design) ? pet.pet_design : 'orange_black';
-                const state = stateFor(pet, pet.person_id === celebratingId, pettedId);
-                const personName = petName(pet);
-                const flip = i % 2 === 1;
-
-                return (
-                  <div
-                    key={pet.person_id}
-                    data-pet={pet.person_id}
-                    data-keep-clear
-                    className="absolute group"
-                    style={{
-                      left: `${spot.left}%`,
-                      top: `${spot.top}%`,
-                      transform: 'translate(-50%, -100%)',
-                    }}
-                  >
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => handlePetClick(pet.person_id)}
-                        className="block rounded transition-all hover:bg-white/10"
-                        title={personName}
-                      >
-                        <PetWithCosmetics
-                          design={design}
-                          state={state}
-                          stage={pet.stage}
-                          equipped={pet.equipped}
-                          flip={flip}
-                          className={SPRITE_CLS}
-                        />
-                      </button>
-                      <div data-keep-clear className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
-                                      opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <span className="text-[9px] sm:text-[10px] bg-gray-900/80 px-1.5 py-0.5 rounded text-gray-200 whitespace-nowrap">
-                          {personName}
-                        </span>
-                      </div>
-                      {pet.person_id === pettedId && (
-                        <div key={pettedKey} className="absolute inset-x-0 bottom-full pointer-events-none flex justify-center gap-2">
-                          <span className="text-lg animate-[heart-float_1s_ease-out_0.1s_forwards] opacity-0">❤️</span>
-                          <span className="text-sm animate-[heart-float_1s_ease-out_0.3s_forwards] opacity-0" style={{ marginLeft: '-6px', marginTop: '4px' }}>❤️</span>
-                          <span className="text-base animate-[heart-float_1s_ease-out_0s_forwards] opacity-0" style={{ marginLeft: '-4px' }}>❤️</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <LivingPets
+                pets={household.pets}
+                spots={displaySpots.pet}
+                celebratingId={celebratingId}
+                pettedId={pettedId}
+                pettedKey={pettedKey}
+                petName={petName}
+                onPetClick={handlePetClick}
+              />
 
               {thinkers.length > 0 && <ThoughtBubble sceneRef={sceneRef} thinkers={thinkers} />}
 
               {/* Mood badge */}
               {myPet && (
-                <div data-keep-clear className="absolute top-2 left-2 text-xs uppercase tracking-widest bg-gray-900/70 px-2 py-0.5 rounded">
+                <div data-keep-clear className="absolute z-[24] top-2 left-2 text-xs uppercase tracking-widest bg-gray-900/70 px-2 py-0.5 rounded">
                   <span className={MOOD_TONE[myPet.mood] || 'text-gray-300'}>{myPet.mood}</span>
                 </div>
               )}

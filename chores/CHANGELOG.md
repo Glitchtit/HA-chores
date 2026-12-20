@@ -1,3 +1,12 @@
+## 0.10.0
+
+- The pets move around on their own. Each one picks what to do next: look the other way, stretch, hop, wiggle, tilt its head, shake itself, or hop across the room to another free pet spot. No two move in step any more
+- Their mood shows. Happy pets are busier, sad ones sigh and stay where they are, and eggs rock and wobble
+- Pets next to each other sometimes turn and greet each other
+- Pets curl up and sleep from 22 to 8. Tap one to wake it for a minute. A pet whose owner just did a chore stays up
+- Babies and teens blink too
+- Pets stay in their spot and only breathe when your device asks for reduced motion
+
 ## 0.9.4
 
 - Pet effects (snow, leaves, hearts and the rest) are calmer. The pieces are smaller, drift and fade slowly on their own over 6 seconds instead of jumping between pictures every 1.3, and stay behind the pet instead of covering it

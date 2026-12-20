@@ -2,9 +2,10 @@
 """Edit-based sprite animator for HA-chores pet idle states.
 
 For each pet sprite key (e.g. ``orange_black/adult``), loads the canonical
-``idle.png`` plus the AI-edited ``sources/idle_02.png`` (eyes closed) and
-writes ``idle.webp`` next to the PNG — a 24-frame, 2.4 s blink loop with
-subtle body sway.
+``idle.png`` plus an eyes-closed version of it and writes ``idle.webp`` next to
+the PNG — a 24-frame, 2.4 s blink loop. The eyes-closed version is the AI-edited
+``sources/idle_02.png``, or for the sprites in EYES the idle art with the closed
+eyes of ``petted.png``, which is the same drawing.
 
 Idempotent — safe to re-run.
 
@@ -27,11 +28,23 @@ WEBP_METHOD = 6
 # Sprite keys — one entry per animated idle sprite. The blink schedule is
 # fixed (open mostly, brief close at the end of the cycle).
 SPRITES = [
+    "orange_black/baby",
+    "orange_black/teen",
+    "blue_black/baby",
+    "blue_black/teen",
     "orange_black/adult",
     "orange_black/mythic",
     "blue_black/adult",
     "blue_black/mythic",
 ]
+
+# Boxes around the eyes as fractions of the sprite: (left, top, right, bottom).
+EYES = {
+    "orange_black/baby": [(0.25, 0.30, 0.375, 0.435), (0.48, 0.30, 0.63, 0.435)],
+    "orange_black/teen": [(0.47, 0.235, 0.58, 0.34), (0.66, 0.235, 0.715, 0.34)],
+    "blue_black/baby":   [(0.265, 0.32, 0.38, 0.435), (0.485, 0.32, 0.62, 0.435)],
+    "blue_black/teen":   [(0.23, 0.245, 0.35, 0.36), (0.42, 0.245, 0.54, 0.36)],
+}
 
 
 def stage_dir(key: str) -> Path:
@@ -47,11 +60,19 @@ def load_sources(key: str) -> tuple[Image.Image, Image.Image]:
     closed_path = d / "sources" / "idle_02.png"
     if not open_path.exists():
         raise FileNotFoundError(f"missing canonical art: {open_path}")
-    if not closed_path.exists():
+    open_im = Image.open(open_path).convert("RGBA")
+    if key in EYES:
+        closed_im = open_im.copy()
+        petted = Image.open(d / "petted.png").convert("RGBA")
+        for box in EYES[key]:
+            box = tuple(round(v * open_im.width) for v in box)
+            closed_im.paste(petted.crop(box), box)
+    elif closed_path.exists():
+        closed_im = Image.open(closed_path).convert("RGBA")
+    else:
         raise FileNotFoundError(f"missing eyes-closed source: {closed_path}")
-    open_im = Image.open(open_path).convert("RGBA").resize((TARGET_SIZE, TARGET_SIZE), Image.LANCZOS)
-    closed_im = Image.open(closed_path).convert("RGBA").resize((TARGET_SIZE, TARGET_SIZE), Image.LANCZOS)
-    return open_im, closed_im
+    size = (TARGET_SIZE, TARGET_SIZE)
+    return open_im.resize(size, Image.LANCZOS), closed_im.resize(size, Image.LANCZOS)
 
 
 def pick_blink_frame(open_im: Image.Image, closed_im: Image.Image, n: int) -> Image.Image:

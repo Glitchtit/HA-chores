@@ -296,10 +296,11 @@
 
 /* ── Pet axolotl state animations (v0.3.1) ────────────────────────────────
    Single-image pets animated with CSS transforms: subtle idle breathe,
-   celebratory bounce on chore completion, droopy wobble when sad. */
+   celebratory bounce on chore completion, droopy wobble when sad.
+   pet-hop down to pet-wobble are the actions in utils/petLife.js. */
 @keyframes pet-breathe {
-  0%,100% { transform: translateY(0) scale(1); }
-  50%     { transform: translateY(-2px) scale(1.03); }
+  0%,100% { transform: scale(1, 1); }
+  50%     { transform: scale(0.985, 1.035); }
 }
 @keyframes pet-bounce {
   0%,100% { transform: translateY(0) rotate(0deg) scale(1); }
@@ -318,6 +319,56 @@
   65%  { transform: scale(1.08) rotate(-2deg); }
   85%  { transform: scale(0.98) rotate(1deg); }
   100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes pet-hop {
+  0%,100% { transform: translateY(0) scale(1, 1); }
+  15%     { transform: translateY(0) scale(1.08, 0.9); }
+  50%     { transform: translateY(-16%) scale(0.95, 1.06); }
+  85%     { transform: translateY(0) scale(1.06, 0.93); }
+}
+@keyframes pet-look {
+  0%,100% { transform: scale(1, 1); }
+  40%     { transform: scale(0.9, 1.04); }
+}
+@keyframes pet-stretch {
+  0%,100% { transform: scale(1, 1); }
+  30%     { transform: scale(1.12, 0.86); }
+  60%,75% { transform: scale(0.92, 1.14); }
+}
+@keyframes pet-wiggle {
+  0%,100%  { transform: rotate(0); }
+  20%,60%  { transform: rotate(-7deg); }
+  40%,80%  { transform: rotate(7deg); }
+}
+@keyframes pet-tilt {
+  0%,100%  { transform: rotate(0); }
+  25%,75%  { transform: rotate(9deg); }
+}
+@keyframes pet-shake {
+  0%,100%     { transform: translateX(0); }
+  15%,45%,75% { transform: translateX(-4%); }
+  30%,60%,90% { transform: translateX(4%); }
+}
+@keyframes pet-sigh {
+  0%,100% { transform: scale(1, 1); }
+  35%     { transform: scale(0.98, 1.05); }
+  65%     { transform: scale(1.05, 0.91); }
+}
+@keyframes pet-rock {
+  0%,100% { transform: rotate(0); }
+  25%     { transform: rotate(-12deg); }
+  50%     { transform: rotate(9deg); }
+  75%     { transform: rotate(-5deg); }
+}
+@keyframes pet-wobble {
+  0%,60%,100% { transform: rotate(0); }
+  10%,30%,50% { transform: rotate(-4deg); }
+  20%,40%     { transform: rotate(4deg); }
+}
+@keyframes pet-snore {
+  0%   { transform: translateY(30%) scale(0.6); opacity: 0; }
+  40%  { opacity: 0.9; }
+  100% { transform: translateY(-70%) scale(1.1); opacity: 0; }
 }
 @keyframes heart-float {
   0%   { transform: translateY(0) scale(0.6);  opacity: 0; }
