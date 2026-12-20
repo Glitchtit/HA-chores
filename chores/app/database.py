@@ -179,7 +179,11 @@ CREATE TABLE IF NOT EXISTS pet_minds (
     explored_on     TEXT,       -- local dates: once a day each
     talked_on       TEXT,
     grown_stage     TEXT,       -- the stage it last grew into
-    invented_on     TEXT        -- last night it invented a hobby or made a wish
+    invented_on     TEXT,       -- last night it invented a hobby or made a wish
+    feelings        TEXT,       -- JSON, pet_feelings.py
+    past_personality TEXT,      -- who it was about a month ago (pet_self.py)
+    past_at         TIMESTAMP,
+    looked_back_on  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS pet_memories (
@@ -188,7 +192,9 @@ CREATE TABLE IF NOT EXISTS pet_memories (
     source      TEXT    DEFAULT '',
     text        TEXT    NOT NULL,
     importance  INTEGER DEFAULT 3,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    on_date     TEXT,              -- the day it is about (YYYY-MM-DD), for following up
+    followed_up INTEGER DEFAULT 0  -- 1 wished luck, 2 asked how it went
 );
 
 CREATE INDEX IF NOT EXISTS idx_pet_memories_person
@@ -535,6 +541,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("pet_minds", "grown_stage", "TEXT DEFAULT NULL"),
         # pet_minds columns (v0.14.0 — pets grow on their own)
         ("pet_minds", "invented_on", "TEXT DEFAULT NULL"),
+        # pet_minds / pet_memories columns (v0.15.0 — an inner life)
+        ("pet_minds", "feelings", "TEXT DEFAULT NULL"),
+        ("pet_minds", "past_personality", "TEXT DEFAULT NULL"),
+        ("pet_minds", "past_at", "TIMESTAMP DEFAULT NULL"),
+        ("pet_minds", "looked_back_on", "TEXT DEFAULT NULL"),
+        ("pet_memories", "on_date", "TEXT DEFAULT NULL"),
+        ("pet_memories", "followed_up", "INTEGER DEFAULT 0"),
     ]
     for table, col, defn in migrations:
         try:
