@@ -128,7 +128,8 @@ def test_chat_and_tricks_move_feelings(client, ai, tmp_db):
     assert pf.feelings(tmp_db, ALICE)["lonely"] == 25
 
 
-def test_tick_drifts_feelings(ai, tmp_db):
+def test_tick_drifts_feelings(ai, tmp_db, monkeypatch):
+    monkeypatch.setattr(pf.random, "uniform", lambda a, b: 0)  # no wobble
     _grown(tmp_db, ALICE, BOB)
     for _ in range(6):
         pf.feel(tmp_db, ALICE, "owner_left")  # 80
@@ -154,7 +155,7 @@ def test_household_view_has_feelings_presence_and_house(client, ai, tmp_db):
     assert set(page) >= {"feelings", "feeling_words", "project", "beliefs", "culture"}
 
 
-def test_a_date_in_the_past_is_not_kept(tmp_db):
+def test_a_date_in_the_past_is_not_kept(ai, tmp_db):
     _grown(tmp_db, ALICE)
     pet_brain.remember(tmp_db, ALICE, [{"text": "Alice skied last week.", "importance": 3, "date": "2020-01-01"},
                                        {"text": "Alice flies to Oulu.", "importance": 3, "date": "2099-01-01"}])
