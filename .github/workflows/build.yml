@@ -20,7 +20,7 @@ jobs:
       - run: cd chores/app && python -m pytest tests -q
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'  # node --test expands the glob in package.json from 21 on
       - run: cd chores/frontend && npm ci && npm test
 
   image:
