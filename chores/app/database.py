@@ -310,6 +310,13 @@ CREATE TABLE IF NOT EXISTS pet_wishes (
     issue_url     TEXT
 );
 
+-- v0.15.0: an inner life (pet_senses.py, pet_self.py, pet_culture.py)
+CREATE TABLE IF NOT EXISTS pet_presence (
+    person_id  TEXT PRIMARY KEY REFERENCES persons(entity_id) ON DELETE CASCADE,
+    home       INTEGER NOT NULL,
+    since      TIMESTAMP DEFAULT NULL   -- NULL: home or away since before we looked
+);
+
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,

@@ -134,6 +134,18 @@ async def send_notification(
         return False
 
 
+async def get_states() -> list[dict] | None:
+    """Every entity's state, or None when Home Assistant is unreachable."""
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(f"{HA_URL}/api/states", headers=_headers())
+            resp.raise_for_status()
+            return resp.json()
+    except Exception as e:
+        logger.debug("Could not fetch states: %s", e)
+        return None
+
+
 async def get_sun_state() -> bool | None:
     """Return True if the sun is above the horizon (daytime), False if night.
     Returns None if the entity is unavailable."""
