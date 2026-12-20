@@ -338,6 +338,19 @@ CREATE TABLE IF NOT EXISTS pet_beliefs (
     updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS pet_culture (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT NOT NULL,          -- ritual, joke, nickname
+    text        TEXT NOT NULL,
+    a           TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    b           TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    about       TEXT,                   -- nickname: the person's name
+    place       TEXT,                   -- ritual: where, what and when
+    moves       TEXT,
+    hour        INTEGER,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS pending_celebrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
