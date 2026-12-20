@@ -9,9 +9,60 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r chores/requirements.txt pytest
+      - run: cd chores/app && python -m pytest tests -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: cd chores/frontend && npm ci && npm test
+
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       # Builds the add-on image for amd64, as Home Assistant does on install. Nothing is published.
-      - run: docker build chores
+      - run: docker build chores -t chores-ci
+      # Starts the API in the image with an empty data dir (the s6 scripts need the Supervisor).
+      - name: Smoke test
+        run: |
+          docker run -d --name chores-ci -p 8100:8100 -e DATA_DIR=/tmp/data -e OPTIONS_PATH=/tmp/none.json \
+            --entrypoint sh chores-ci -c 'mkdir -p /tmp/data && cd /app && exec python3 -m uvicorn main:app --host 0.0.0.0 --port 8100'
+          for i in $(seq 60); do curl -sf localhost:8100/api/health && break; sleep 1; done
+          curl -sf localhost:8100/api/health
+          curl -sf localhost:8100/api/pets/ > /dev/null
+      - if: failure()
+        run: docker logs chores-ci
+
+  # Pet wishes are built by an agent on pet-growth/* branches: they may only change pet files.
+  fence:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pet-growth/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Only pet files changed
+        run: |
+          allowed='^chores/app/pet_[a-z0-9_]+\.(py|json)$|^chores/app/routers/pet_[a-z0-9_]+\.py$|^chores/app/tests/test_pet_[a-z0-9_]+\.py$|^chores/frontend/src/utils/petLife[A-Za-z.]*\.js$|^chores/frontend/src/components/Pet[A-Za-z]*\.jsx$|^chores/frontend/src/index\.css$|^chores/CHANGELOG\.md$|^chores/config\.json$'
+          outside=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -Ev "$allowed" || true)
+          if [ -n "$outside" ]; then
+            echo "A pet wish may only change pet files. Outside the fence:"
+            echo "$outside"
+            exit 1
+          fi
+          # config.json: only the version may change
+          other=$(git diff "origin/${{ github.base_ref }}...HEAD" -- chores/config.json \
+                  | grep -E '^[-+][^-+]' | grep -vE '^[-+][[:space:]]*"version":' || true)
+          if [ -n "$other" ]; then
+            echo "config.json: only the version line may change:"
+            echo "$other"
+            exit 1
+          fi
+          echo "Fence OK"
