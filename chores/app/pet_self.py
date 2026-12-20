@@ -84,11 +84,12 @@ def start_project(conn: sqlite3.Connection, person_id: str, raw: dict, today: st
     return True
 
 
-def advance_project(conn: sqlite3.Connection, person_id: str, today: str, rng=random.random) -> None:
+def advance_project(conn: sqlite3.Connection, person_id: str, today: str, rng=None) -> None:
     """Nightly: a step forward (more likely when content), done, or given up."""
     p = project(conn, person_id)
     if not p:
         return
+    rng = rng or random.random
     feelings = pet_feelings.feelings(conn, person_id)
     chance = PROGRESS_CHANCE + (feelings["content"] - 50) / 200 - (feelings["restless"] - 30) / 200
     if rng() < chance:
@@ -171,8 +172,9 @@ def move_on(conn: sqlite3.Connection, person_id: str) -> None:
 
 # ── Imperfect memory ─────────────────────────────────────────────────────────
 
-def hazy(memories, rng=random.random) -> list[dict]:
+def hazy(memories, rng=None) -> list[dict]:
     """Old minor memories slip away now and then, and old ones get unsure."""
+    rng = rng or random.random
     kept = []
     for m in memories:
         m = dict(m)

@@ -55,7 +55,7 @@ def test_invent_adds_a_hobby(ai, tmp_db):
     schema = _schema(ai)
     assert schema["hobby"]["properties"]["moves"]["items"]["enum"] == ph.MOVES
     assert schema["hobby"]["properties"]["place"]["enum"] == ph.PLACES
-    assert schema["kind"]["enum"] == ["hobby", "wish", "nothing"]
+    assert schema["kind"]["enum"] == ["hobby", "project", "wish", "nothing"]
 
 
 def test_invent_rejects_a_bad_hobby(ai, tmp_db):
@@ -70,7 +70,7 @@ def test_invent_makes_no_wishes_in_hobbies_mode(ai, tmp_db, tmp_path, monkeypatc
     _grown(tmp_db, ALICE)
     ai.answer = {"kind": "wish", "wish": "draw on the window", "buildable": True, "same_as": 0}
     asyncio.run(pet_brain.invent(tmp_db, ALICE, TODAY))
-    assert _schema(ai)["kind"]["enum"] == ["hobby", "nothing"]
+    assert _schema(ai)["kind"]["enum"] == ["hobby", "project", "nothing"]
     assert pw.open_wishes(tmp_db) == []
 
 

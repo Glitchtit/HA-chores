@@ -18,7 +18,11 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
+import pet_culture
+import pet_feelings
 import pet_hobbies
+import pet_self
+import pet_senses
 import pet_wishes
 import pet_world
 import pets
@@ -36,6 +40,7 @@ WANT_LASTS_HOURS = 72
 # Chance per thought of starting a conversation, so it isn't always at 10.
 MESSAGE_CHANCE = 0.4
 TICK_SECONDS = 600
+SENSE_SECONDS = 60
 
 MAX_MEMORIES = 200
 MEMORIES_IN_PROMPT = 20
@@ -158,6 +163,7 @@ _REMEMBER = {
         "properties": {
             "text": _STR,
             "importance": {"type": "integer", "minimum": 1, "maximum": 5},
+            "date": {"type": "string"},
         },
         "required": ["text", "importance"],
     },
@@ -209,8 +215,8 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         importance = item.get("importance")
         importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         conn.execute(
-            "INSERT INTO pet_memories (person_id, source, text, importance) VALUES (?, ?, ?, ?)",
-            (person_id, source, text, importance),
+            "INSERT INTO pet_memories (person_id, source, text, importance, on_date) VALUES (?, ?, ?, ?, ?)",
+            (person_id, source, text, importance, pet_self.clean_date(item.get("date"))),
         )
     conn.execute(
         """DELETE FROM pet_memories WHERE person_id = ? AND id NOT IN (
@@ -302,9 +308,13 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
                        (today.isoformat(),)),
         "Overdue chores: " + _chore_names(conn, "ci.status = 'overdue'"),
     ]
+    feeling = pet_feelings.words(pet_feelings.feelings(conn, person_id))
+    if feeling != "settled":
+        lines.append(f"You feel {feeling}.")
     if is_day is not None:
         lines.append("Outside it is " + ("light" if is_day else "dark")
                      + (" and raining." if is_raining else "."))
+    lines += pet_senses.situation(conn, person_id)
     trip = pet_world.away(conn, person_id)
     if trip:
         lines.append(f"Right now you are out exploring {trip['name']}.")
@@ -328,6 +338,16 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     wishes = pet_wishes.open_wishes(conn, person_id)[:3]
     if wishes:
         lines.append("You wish: " + "; ".join(w["text"] for w in wishes) + ".")
+    project = pet_self.project(conn, person_id)
+    if project:
+        lines.append(f"Your project: {project['text']} ({project['done']} of {project['steps']} done,"
+                     f" hoping to finish by {project['due_on']}).")
+    beliefs = pet_self.beliefs(conn, person_id)
+    if beliefs:
+        lines.append("What you believe: " + "; ".join(f"about {b['about']}: {b['text']}" for b in beliefs))
+    pet_names = {p["entity_id"]: _names(conn, p["entity_id"])[0]
+                 for p in conn.execute("SELECT entity_id FROM persons")}
+    lines += pet_culture.situation(conn, person_id, pet_names)
     things = pet_world.keepsakes(conn, person_id)[:5]
     if things:
         lines.append("Keepsakes on your shelf: " + ", ".join(k["name"] for k in things) + ".")
@@ -335,13 +355,16 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     if days:
         lines.append("Your recent days:")
         lines += [f"- {d['created_at'][:10]}: {d['text']}" for d in days]
-    memories = recall(conn, person_id, about)
+    memories = pet_self.hazy(recall(conn, person_id, about))
     if memories:
         lines.append("What you remember:")
         lines += [
             f"- {m['text']} ({m['created_at'][:10]}{', from ' + m['source'] if m['source'] else ''})"
             for m in memories
         ]
+        if any(m["text"].endswith("(not quite sure)") for m in memories):
+            lines.append("Memories marked (not quite sure) are hazy: you may hedge about them,"
+                         " or get a small detail wrong.")
     return "\n".join(lines)
 
 
@@ -350,6 +373,8 @@ _REMEMBER_RULE = (
     " news. Leave it empty if you learned none. Write each as a full English sentence that"
     " names the person, with real dates instead of words like 'Monday' or 'tomorrow'."
     " Never repeat something you already remember, and never store chores or your own thoughts."
+    " date: the day it is about as YYYY-MM-DD when it has one (an appointment, a trip, an exam),"
+    " else empty."
 )
 
 
@@ -451,11 +476,16 @@ async def think(conn: sqlite3.Connection, person_id: str, now: datetime) -> None
             + " want_text: that same wish in your own words, in English, under 12 words."
         )
 
+    due = pet_self.followups(conn, person_id, now)
     speak = (
         now.hour in MESSAGE_HOURS
         and mind["last_message_on"] != now.date().isoformat()
-        and random.random() < MESSAGE_CHANCE
+        and (bool(due) or random.random() < MESSAGE_CHANCE)
     )
+    if due:
+        ask.append("Today matters: " + "; ".join(
+            f"{'wish them luck' if kind == 'luck' else 'ask how it went'}: {m['text']}" for m, kind in due)
+            + ". Bring it up" + (" in your message" if speak else " in your thought") + ".")
     if speak:
         fields["message"] = _STR
         ask.append(
@@ -496,6 +526,8 @@ async def think(conn: sqlite3.Connection, person_id: str, now: datetime) -> None
         )
     conn.commit()
     remember(conn, person_id, answer.get("remember"))
+    for memory, kind in due:
+        pet_self.followed(conn, memory["id"], kind)
 
     message = _text(answer.get("message"), 300) if speak else ""
     if message:
@@ -522,6 +554,11 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         for m in memories
     )
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}" for m in _recent_chat(conn, person_id))
+    mind = pets.mind_row(conn, person_id)
+    believed = "; ".join(f"{b['id']}: about {b['about']}: {b['text']} (sure {b['confidence']}/5)"
+                         for b in pet_self.beliefs(conn, person_id))
+    past = pet_self.past_self(conn, person_id)
+    sunday = date.fromisoformat(today).weekday() == 6 and mind["looked_back_on"] != today
     answer = await _ask(
         [{"role": "system", "content": _persona(conn, person_id)},
          {"role": "user", "content":
@@ -534,12 +571,24 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
             " only if something you lived through sparked it.\n"
             "forget: ids of memories that repeat another one or no longer matter.\n"
             "dream: what you dream tonight, one sentence as 'I', under 25 words, woven from"
-            " your memories and recent days."}],
+            " your memories and recent days.\n"
+            f"Your beliefs: {believed or 'none yet'}\n"
+            "beliefs: changes to what you believe about the people, the other pets or yourself,"
+            " from what you lived through. new (about: a person's or pet's name, or me; belief:"
+            " one short sentence), stronger or weaker (id), or wrong (id) when something showed"
+            " you it isn't true. Usually zero to two changes."
+            + (f"\nlooking_back: a month ago you were like this: {past}\nNow you are like this:"
+               f" {mind['personality']}\nOne sentence as 'I used to ...' about how you have"
+               " changed, or how you stayed the same." if sunday else "")}],
         {"personality": _STR,
          "interests": {"type": "array", "items": _STR, "maxItems": 5},
          "forget": {"type": "array", "items": {"type": "integer"},
                     "maxItems": MAX_FORGET_PER_NIGHT},
-         "dream": _STR},
+         "dream": _STR,
+         "beliefs": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {
+             "change": {"type": "string", "enum": ["new", "stronger", "weaker", "wrong"]},
+             "id": {"type": "integer"}, "about": _STR, "belief": _STR}}},
+         **({"looking_back": _STR} if sunday else {})},
         reason=True,
     )
     _save_character(conn, person_id, answer)
@@ -553,6 +602,14 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
             conn.execute("DELETE FROM pet_memories WHERE id = ?", (memory_id,))
     conn.commit()
     pet_hobbies.fade(conn, person_id)
+    pet_self.change_beliefs(conn, person_id, answer.get("beliefs"))
+    looking_back = _text(answer.get("looking_back"), 240) if sunday else ""
+    if looking_back:
+        pet_world.write_journal(conn, person_id, "self", looking_back, "🪞")
+        conn.execute("UPDATE pet_minds SET looked_back_on = ? WHERE person_id = ?", (today, person_id))
+        conn.commit()
+        pet_self.move_on(conn, person_id)
+    pet_self.advance_project(conn, person_id, today)
 
 
 def _days(conn: sqlite3.Connection, person_id: str) -> str:
@@ -591,8 +648,15 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         " you do it, as 'I', under 15 words). Family-friendly; never name a person.",
     ]
     kinds = ["hobby", "nothing"]
+    planning = pet_self.project(conn, person_id) is None
+    if planning:
+        kinds = ["hobby", "project", "nothing"]
+        ask.append(
+            "kind: project instead, when something you lived through makes you want to make or"
+            " achieve something small over the next days. project: text (what, under 10 words,"
+            " like 'build a pebble tower'), emoji (one), steps (2 to 7), days (1 to 7).")
     if wishing:
-        kinds = ["hobby", "wish", "nothing"]
+        kinds = ["hobby", "project", "wish", "nothing"] if planning else ["hobby", "wish", "nothing"]
         ask += [
             "kind: wish instead, when you long to do something those moves can't express.",
             "wish: what you would do and why it would make you happy, as 'I wish I could ...',"
@@ -611,14 +675,19 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
              "moves": {"type": "array", "minItems": 1, "maxItems": pet_hobbies.MAX_MOVES,
                        "items": {"type": "string", "enum": pet_hobbies.MOVES}},
              "line": _STR}},
+         **({"project": {"type": "object", "properties": {
+             "text": _STR, "emoji": _STR, "steps": {"type": "integer"}, "days": {"type": "integer"}}}}
+            if planning else {}),
          **({"wish": _STR, "buildable": {"type": "boolean"}, "same_as": {"type": "integer"}}
             if wishing else {})},
         reason=True,
     )
     if answer.get("kind") == "hobby":
         hobby = pet_hobbies.check_hobby(answer.get("hobby"), pet_hobbies.household_names(conn))
-        if hobby:
-            pet_hobbies.add_hobby(conn, person_id, hobby, "chat", pet_hobbies.START_STRENGTH)
+        if hobby and pet_hobbies.add_hobby(conn, person_id, hobby, "chat", pet_hobbies.START_STRENGTH):
+            pet_feelings.feel(conn, person_id, "hobby_new")
+    elif answer.get("kind") == "project" and planning:
+        pet_self.start_project(conn, person_id, answer.get("project"), today)
     elif answer.get("kind") == "wish" and wishing:
         text = _text(answer.get("wish"), pet_wishes.WISH_CHARS)
         if text:
@@ -700,6 +769,7 @@ async def explore(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         conn, person_id, place, random.randint(30, 60), story,
         (keepsake, pet_world.emoji(answer.get("keepsake_emoji"), "🎁")) if keepsake else None,
     )
+    pet_feelings.feel(conn, person_id, "trip")
     thought = _text(answer.get("thought"), 140)
     if thought:
         conn.execute(
@@ -726,6 +796,7 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
 
     closeness = pet_world.friends(conn, a).get(b, 0)
     before = pet_world.last_talk(conn, a, b)
+    people = ", ".join(r[0] for r in conn.execute("SELECT name FROM persons ORDER BY name"))
     # Hobbies one could pass on to the other
     teachable = {}
     for n, teller, learner in (("1", a, b), ("2", b, a)):
@@ -754,13 +825,25 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
             f"learned_1: something {names[a]} learned about {names[b]}, one sentence naming"
             f" {names[b]}, or empty. learned_2: the same for {names[b]} about {names[a]}.",
             *teach_rules,
+            "culture: if the conversation gives them something of their own, one of: joke (an"
+            " in-joke, text: what it is about, under 8 words), nickname (a fond nickname the two"
+            f" use for one of the people, about: their name, one of {people}; text: the nickname),"
+            " or ritual (something they will do together every day; text: what, under 8 words;"
+            " place, moves and hour 7-21). Usually none.",
          ])}],
         {"lines": {"type": "array", "minItems": 2, "maxItems": 4, "items": {
             "type": "object", "properties": {"who": {"type": "string", "enum": ["1", "2"]}, "text": _STR},
             "required": ["who", "text"]}},
          "topic": _STR, "learned_1": _STR, "learned_2": _STR,
          **{f"taught_{n}": {"type": "string", "enum": ["none", *ids]}
-            for n, (_, _, ids) in teachable.items()}},
+            for n, (_, _, ids) in teachable.items()},
+         "culture": {"type": "object", "properties": {
+             "kind": {"type": "string", "enum": ["none", *pet_culture.KINDS]},
+             "text": _STR, "about": _STR,
+             "place": {"type": "string", "enum": pet_hobbies.PLACES},
+             "moves": {"type": "array", "maxItems": pet_hobbies.MAX_MOVES,
+                       "items": {"type": "string", "enum": pet_hobbies.MOVES}},
+             "hour": {"type": "integer"}}}},
     )
     speakers = {"1": a, "2": b}
     lines = [
@@ -778,6 +861,9 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
         fact = _text(answer.get(learned), 240)
         if fact:
             remember(conn, me, [{"text": fact, "importance": 2}], source=names[other])
+    pet_culture.coin(conn, a, b, answer.get("culture"), names)
+    for pet in (a, b):
+        pet_feelings.feel(conn, pet, "talk")
     for n, (teller, learner, ids) in teachable.items():
         taught = answer.get(f"taught_{n}")
         hobby = next((h for h in pet_hobbies.hobbies(conn, teller) if h["id"] == taught), None)
@@ -797,6 +883,9 @@ async def tick(now: datetime) -> None:
         person_id = person["entity_id"]
         mind = pets.mind_row(conn, person_id)
         stage = pets.get_pet_view(conn, person_id)["stage"]
+        seen = pet_senses.presence(conn, person_id)
+        pet_feelings.drift(conn, person_id, TICK_SECONDS / 3600,
+                           seen["hours"] or 0 if seen["home"] is False else 0)
         try:
             if not mind["personality"]:
                 await hatch(conn, person_id)
@@ -851,19 +940,27 @@ async def _grow_wishes(conn: sqlite3.Connection) -> None:
 
 
 async def life_loop() -> None:
+    """Look around the house every minute; live (with the AI) every TICK_SECONDS."""
     global _ai_was_down
+    last_tick = 0.0
     while True:
         try:
-            await tick(datetime.now())
-            _ai_was_down = False
-        except AiUnavailable as e:
-            # Once per outage: the server can be off for days.
-            if not _ai_was_down:
-                logger.warning("Pets are napping, the AI server is not available: %s", e)
-            _ai_was_down = True
+            await pet_senses.sense(get_connection())
         except Exception as e:
-            logger.error("Pet life tick failed: %s", e)
-        await asyncio.sleep(TICK_SECONDS)
+            logger.error("Pets could not look around: %s", e)
+        if asyncio.get_running_loop().time() - last_tick >= TICK_SECONDS or not last_tick:
+            last_tick = asyncio.get_running_loop().time()
+            try:
+                await tick(datetime.now())
+                _ai_was_down = False
+            except AiUnavailable as e:
+                # Once per outage: the server can be off for days.
+                if not _ai_was_down:
+                    logger.warning("Pets are napping, the AI server is not available: %s", e)
+                _ai_was_down = True
+            except Exception as e:
+                logger.error("Pet life tick failed: %s", e)
+        await asyncio.sleep(SENSE_SECONDS)
 
 
 # ── Chat ──────────────────────────────────────────────────────────────────────
@@ -925,8 +1022,10 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
     conn.commit()
     pets.fulfil_want(conn, person_id, "chat")
     remember(conn, person_id, answer.get("remember"), source=sender_name)
-    if "practise" in fields:
-        pet_world.practise(conn, person_id, answer.get("practise"), sender_name)
+    pet_feelings.feel(conn, person_id, "chat")
+    if "practise" in fields and pet_world.practise(conn, person_id, answer.get("practise"),
+                                                   sender_name) == "learned":
+        pet_feelings.feel(conn, person_id, "trick_learned")
     if answer.get("hobby") in hobby_ids:
         pet_hobbies.mentioned(conn, person_id, answer["hobby"])
     return reply

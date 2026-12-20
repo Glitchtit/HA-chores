@@ -12,7 +12,10 @@ import asyncio
 import json
 
 import pet_brain
+import pet_culture
+import pet_feelings
 import pet_hobbies
+import pet_self
 import pet_wishes
 import pet_world
 import pets
@@ -257,6 +260,7 @@ async def get_pet_journal(person_id: str):
     stage = pets.get_pet_view(conn, person_id)["stage"]
     been = pet_world.visits(conn, person_id)
     close = pet_world.friends(conn, person_id)
+    feelings = pet_feelings.feelings(conn, person_id)
     names = {r["entity_id"]: r["pet_name"] or f"{r['name']}'s pet" for r in conn.execute(
         """SELECT p.entity_id, p.name, ps.pet_name FROM persons p
            LEFT JOIN pet_states ps ON ps.person_id = p.entity_id""")}
@@ -278,6 +282,13 @@ async def get_pet_journal(person_id: str):
         ),
         "hobbies": pet_hobbies.hobbies(conn, person_id),
         "wishes": pet_wishes.wishes_of(conn, person_id),
+        "feelings": feelings,
+        "feeling_words": pet_feelings.words(feelings),
+        "project": pet_self.project(conn, person_id),
+        "beliefs": pet_self.beliefs(conn, person_id),
+        "culture": [
+            {**c, "with": names.get(c["b"] if c["a"] == person_id else c["a"], "")}
+            for c in pet_culture.of_pet(conn, person_id)],
     }
 
 

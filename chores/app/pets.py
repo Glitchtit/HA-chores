@@ -240,6 +240,7 @@ def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
     if not ai_url():
         return None
     mind = mind_row(conn, person_id)
+    seen = pet_senses.presence(conn, person_id)
     unread = conn.execute(
         """SELECT COUNT(*) FROM pet_messages
            WHERE person_id = ? AND with_person = person_id
@@ -259,6 +260,9 @@ def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
         "friends": pet_world.friends(conn, person_id),
         "hobbies": [{k: h[k] for k in ("id", "name", "emoji", "place", "moves", "line", "strength")}
                     for h in pet_hobbies.hobbies(conn, person_id)],
+        "feelings": pet_feelings.feelings(conn, person_id),
+        "owner_home": seen["home"],
+        "owner_since": seen["since"],
     }
 
 
@@ -366,8 +370,15 @@ def get_household_view(conn: sqlite3.Connection) -> dict:
         },
         # what the pets said to each other lately, when they can think at all
         "talks": pet_world.recent_talks(conn) if ai_url() else [],
+        # what the pets notice of the real house, and the rituals they keep
+        "house": pet_senses.latest(),
+        "rituals": [{k: r[k] for k in ("id", "text", "a", "b", "place", "moves", "hour")}
+                    for r in pet_culture.rituals(conn)] if ai_url() else [],
     }
 
 
 import pet_world  # noqa: E402  (pet_world imports STAGES from this module)
 import pet_hobbies  # noqa: E402  (same cycle as pet_world)
+import pet_culture  # noqa: E402
+import pet_feelings  # noqa: E402
+import pet_senses  # noqa: E402

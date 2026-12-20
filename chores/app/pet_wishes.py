@@ -14,6 +14,7 @@ import sqlite3
 
 import httpx
 
+import pet_feelings
 import pet_world
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,9 @@ def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
         if row["id"] in shipped:
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
             _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
+            for pet in json.loads(row["pets"]):
+                if conn.execute("SELECT 1 FROM persons WHERE entity_id = ?", (pet,)).fetchone():
+                    pet_feelings.feel(conn, pet, "wish_came_true")
     conn.commit()
 
 
