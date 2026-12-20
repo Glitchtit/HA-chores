@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
+import { hatBox } from '../utils/hats';
 import PetChat from './PetChat';
 import PetShop from './PetShop';
 
@@ -451,16 +452,12 @@ function PetWithCosmetics({ design, state, stage, equipped, flip, className = ''
             </span>
           )
         )}
-        {/* Hat overlay — anchored to top-center of the sprite, rides the animation */}
+        {/* Hat overlay — sits on the head of this sprite, rides the animation */}
         {hat && (
           <div
+            data-keep-clear
             className="absolute pointer-events-none"
-            style={{
-              left: '50%',
-              top: '-12%',
-              width: '55%',
-              transform: 'translateX(-50%)',
-            }}
+            style={hatBox(design, stage, state, hat.id)}
           >
             {hatImg ? (
               <img

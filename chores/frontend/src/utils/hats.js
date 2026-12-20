@@ -1,0 +1,60 @@
+/* Where the head is in each pet sprite, measured on the art as fractions of the
+ * square image: [centre of the head, top of the head, width of the head].
+ * Eggs wear the hat on the shell. Remeasure when a sprite is redrawn. */
+export const HEADS = {
+  orange_black: {
+    egg:    { idle: [0.5, 0.165, 0.42],  happy: [0.5, 0.13, 0.42],   petted: [0.5, 0.165, 0.42] },
+    baby:   { idle: [0.475, 0.175, 0.47], happy: [0.475, 0.175, 0.47], petted: [0.475, 0.175, 0.47] },
+    teen:   { idle: [0.56, 0.17, 0.28],  happy: [0.56, 0.17, 0.28],  petted: [0.56, 0.17, 0.28] },
+    adult:  { idle: [0.57, 0.16, 0.4],   happy: [0.56, 0.16, 0.4],   petted: [0.56, 0.16, 0.4] },
+    mythic: { idle: [0.64, 0.225, 0.29], happy: [0.64, 0.225, 0.29], petted: [0.645, 0.225, 0.29] },
+    base:   { idle: [0.505, 0.24, 0.5],  happy: [0.56, 0.16, 0.33],  petted: [0.505, 0.24, 0.5], sad: [0.685, 0.27, 0.38] },
+  },
+  blue_black: {
+    egg:    { idle: [0.5, 0.215, 0.36],  happy: [0.5, 0.12, 0.42],   petted: [0.5, 0.19, 0.36] },
+    baby:   { idle: [0.485, 0.195, 0.44], happy: [0.485, 0.195, 0.44], petted: [0.475, 0.195, 0.44] },
+    teen:   { idle: [0.42, 0.17, 0.37],  happy: [0.42, 0.17, 0.37],  petted: [0.42, 0.17, 0.37] },
+    adult:  { idle: [0.49, 0.22, 0.36],  happy: [0.495, 0.22, 0.37], petted: [0.495, 0.22, 0.37] },
+    mythic: { idle: [0.69, 0.28, 0.31],  happy: [0.685, 0.28, 0.31], petted: [0.69, 0.28, 0.31] },
+    base:   { idle: [0.5, 0.15, 0.5],    happy: [0.57, 0.135, 0.3],  petted: [0.5, 0.16, 0.52], sad: [0.64, 0.22, 0.48] },
+  },
+};
+
+/* The same for each hat: [centre of the opening, the height that rests on the
+ * top of the head, the width that spans the head]. */
+export const HATS = {
+  hat_party:        [0.5, 0.67, 0.5],
+  hat_crown:        [0.5, 0.7, 0.62],
+  hat_chef:         [0.5, 0.75, 0.5],
+  hat_top:          [0.5, 0.69, 0.6],
+  hat_wizard:       [0.5, 0.67, 0.5],
+  hat_beanie:       [0.5, 0.68, 0.66],
+  hat_cowboy:       [0.5, 0.63, 0.5],
+  hat_pirate:       [0.5, 0.57, 0.56],
+  hat_viking:       [0.5, 0.71, 0.64],
+  hat_propeller:    [0.5, 0.67, 0.54],
+  hat_cat_ears:     [0.5, 0.35, 0.58],
+  hat_fox_ears:     [0.5, 0.47, 0.48],
+  hat_bunny_ears:   [0.5, 0.52, 0.42],
+  hat_flower_crown: [0.5, 0.83, 0.85],
+  hat_santa:        [0.39, 0.64, 0.57],
+  hat_sun:          [0.5, 0.69, 0.48],
+  hat_beret:        [0.52, 0.6, 0.55],
+  hat_graduate:     [0.5, 0.62, 0.48],
+  hat_halo:         [0.5, 0.85, 0.75],
+  hat_laurel:       [0.5, 0.85, 0.9],
+};
+
+/* Box for the hat image in percent of the pet sprite. The sprite falls back
+ * from stage to base art (see SpriteFrame), and the head with it. */
+export function hatBox(design, stage, state, hatId) {
+  const heads = HEADS[design] || HEADS.orange_black;
+  const [headX, headY, headW] = heads[stage]?.[state] || heads.base[state] || heads.base.idle;
+  const [x, y, w] = HATS[hatId] || [0.5, 0.75, 0.6];
+  const width = headW / w;
+  return {
+    left: `${(headX - x * width) * 100}%`,
+    top: `${(headY - y * width) * 100}%`,
+    width: `${width * 100}%`,
+  };
+}

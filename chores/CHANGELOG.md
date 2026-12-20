@@ -1,3 +1,7 @@
+## 0.9.2
+
+- Hats sit on the pet's head. They used to go in the same spot on every sprite, so they floated beside or above the head on some pets, most visibly the mythic ones. Each hat is now placed and sized for the pet's design, stage and mood
+
 ## 0.9.1
 
 - Thought bubbles no longer cover each other, the pets or the nameplates. The pets take turns, one thought at a time, and each bubble looks for free space close to its pet and shows the pet's name
