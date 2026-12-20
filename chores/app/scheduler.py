@@ -3,7 +3,7 @@
 from __future__ import annotations
 import json
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from database import get_connection
 
@@ -144,7 +144,12 @@ def generate_instances(days_ahead: int = 7) -> int:
             anchor = None
             if chore["created_at"]:
                 try:
-                    anchor = date.fromisoformat(str(chore["created_at"])[:10])
+                    # created_at is stored in UTC; the schedule compares with the
+                    # local date, so convert instead of truncating the string.
+                    dt = datetime.fromisoformat(str(chore["created_at"]))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    anchor = dt.astimezone().date()
                 except ValueError:
                     anchor = None
 
