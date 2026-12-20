@@ -1,3 +1,7 @@
+## 0.8.30
+
+- A chore set to repeat every few days, such as `every:2`, that is created after midnight starts on the day it was created. Before, a chore made between midnight and 2–3 am started a day early in its cycle, so it first came due a day late
+
 ## 0.8.29
 
 - A chore set to repeat every few days, such as `every:3`, is scheduled every third day. Before, it was scheduled every day
