@@ -302,15 +302,18 @@ def test_chat_stores_both_sides_and_remembers_who_said_it(client, ai, tmp_db):
     sent = client.post(f"/api/pets/{ALICE}/messages", json={"sender": BOB, "text": "I bake"})
     assert sent.json() == {"reply": "Ooh, bread!"}
 
-    log = client.get(f"/api/pets/{ALICE}/messages").json()
+    log = client.get(f"/api/pets/{ALICE}/messages", params={"viewer": BOB}).json()
     assert [(m["sender_name"], m["text"]) for m in log] == [("Bob", "I bake"), (None, "Ooh, bread!")]
+    # Each person has their own conversation with a pet.
+    assert client.get(f"/api/pets/{ALICE}/messages", params={"viewer": ALICE}).json() == []
+    assert client.get(f"/api/pets/{ALICE}/messages").json() == []
     mind = client.get("/api/pets/").json()["pets"][0]["mind"]
     assert (mind["company"], mind["want"], mind["unread"]) == (100, None, 0)
 
     memory = client.get(f"/api/pets/{ALICE}/memories").json()[0]
     assert memory["source"] == "Bob"
     client.post(f"/api/pets/{ALICE}/messages", json={"sender": ALICE, "text": "news?"})
-    assert "Bob bakes bread." in ai.prompt and "Bob: I bake" in ai.prompt
+    assert "Bob bakes bread." in ai.prompt and "Bob: I bake" not in ai.prompt
 
     client.delete(f"/api/pets/{BOB}/memories/{memory['id']}")  # another pet's: no effect
     assert len(client.get(f"/api/pets/{ALICE}/memories").json()) == 1
@@ -322,7 +325,7 @@ def test_chat_when_ai_is_down_keeps_nothing(client, ai):
     ai.down = True
     resp = client.post(f"/api/pets/{ALICE}/messages", json={"sender": ALICE, "text": "hey"})
     assert resp.status_code == 503 and "napping" in resp.json()["detail"]
-    assert client.get(f"/api/pets/{ALICE}/messages").json() == []
+    assert client.get(f"/api/pets/{ALICE}/messages", params={"viewer": ALICE}).json() == []
 
 
 @pytest.mark.parametrize("pet,body,status", [
@@ -339,5 +342,20 @@ def test_chat_rejects_bad_input(client, ai, pet, body, status):
 def test_seen_clears_unread(client, ai, tmp_db):
     ai.answer = {"thought": "Hmm.", "message": "Hello you!"}
     _think(tmp_db)
+    log = client.get(f"/api/pets/{ALICE}/messages", params={"viewer": ALICE}).json()
+    assert [m["text"] for m in log] == ["Hello you!"]
+    assert client.get(f"/api/pets/{ALICE}/messages", params={"viewer": BOB}).json() == []
     client.put(f"/api/pets/{ALICE}/messages/seen")
     assert pets.get_pet_view(tmp_db, ALICE)["mind"]["unread"] == 0
+
+
+def test_old_lines_are_sorted_into_conversations(ai, tmp_db):
+    from database import _migrate
+    rows = [(BOB, "hi", "2026-12-01 10:00:00"), (None, "hi Bob", "2026-12-01 10:00:00"),
+            (None, "miss you", "2026-12-01 12:00:00")]
+    tmp_db.executemany(
+        "INSERT INTO pet_messages (person_id, sender, text, created_at) VALUES (?, ?, ?, ?)",
+        [(ALICE, *r) for r in rows])
+    _migrate(tmp_db)
+    got = tmp_db.execute("SELECT text, with_person FROM pet_messages ORDER BY id").fetchall()
+    assert [tuple(r) for r in got] == [("hi", BOB), ("hi Bob", BOB), ("miss you", ALICE)]

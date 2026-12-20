@@ -674,8 +674,7 @@ function LivingPets({
     const onLeave = () => { latest.current.pointer = null; };
     const onClick = (e) => {
       if (e.target.closest('button, a, input, [data-pet]')) return;
-      const { places: cabin, myId: id } = latest.current;
-      latest.current.call = { id, ...standingPlace(inScene(e), cabin.length > 0), at: Date.now() };
+      latest.current.call = { id: latest.current.myId, ...standingPlace(inScene(e)), at: Date.now() };
       tickRef.current();
     };
     scene.addEventListener('pointermove', onMove);
@@ -1114,13 +1113,14 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     ? Object.entries(household.shared.mess_counts).filter(([, v]) => v > 0)
     : [];
 
-  // Where the mess piles stand, and the places in the cabin (none with another background)
+  // Where the mess piles stand, and the places in the room
   const messSpots = displaySpots
     ? activeMessCategories.flatMap(([, count]) => Array(count).fill(0))
       .map((_, i) => displaySpots.mess[i % displaySpots.mess.length])
     : [];
-  const ownBackground = myPet?.equipped?.background?.id && COSMETIC_IMG[myPet.equipped.background.id];
-  const places = ownBackground ? [] : landmarks({ season: getCurrentSeason(), isDay, isRaining });
+  const places = landmarks({
+    season: getCurrentSeason(), isDay, isRaining, theme: myPet?.equipped?.background?.id,
+  });
 
   if (!spotsLoaded) return <div className="text-gray-400 text-sm">Loading…</div>;
 

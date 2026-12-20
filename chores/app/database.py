@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS pet_messages (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
     sender      TEXT,
+    with_person TEXT,   -- the human whose conversation this line is part of
     text        TEXT    NOT NULL,
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     seen_at     TIMESTAMP
@@ -422,6 +423,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         # persons columns (v0.4.4 — skill specialization / class picks)
         ("persons", "class_id", "TEXT DEFAULT ''"),
         ("persons", "class_chosen_at", "TEXT DEFAULT ''"),
+        # pet_messages columns (v0.11.1 — one conversation per person and pet)
+        ("pet_messages", "with_person", "TEXT DEFAULT NULL"),
     ]
     for table, col, defn in migrations:
         try:
@@ -430,6 +433,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
             logger.info("Migration: added column '%s.%s'", table, col)
         except Exception:
             pass  # Column already exists
+    # Older lines: a reply was written in the same commit right after its message;
+    # anything else the pet said on its own, to its owner.
+    conn.execute(
+        """UPDATE pet_messages SET with_person = COALESCE(sender, (
+               SELECT p.sender FROM pet_messages p
+               WHERE p.id = pet_messages.id - 1 AND p.person_id = pet_messages.person_id
+                 AND p.created_at = pet_messages.created_at), person_id)
+           WHERE with_person IS NULL"""
+    )
+    conn.commit()
 
 
 SEED_COSMETICS = [

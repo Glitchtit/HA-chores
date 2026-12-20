@@ -1,3 +1,12 @@
+## 0.12.0
+
+- The unlockable backgrounds are redrawn as rooms with the cabin's layout: a flower cottage (Meadow), a beach hut (Beach), a treehouse (Forest), a spaceship cabin (Outer Space) and an arctic lodge under the northern lights (Aurora). The window, loft, ladder, fireplace, bed, water bowl and rug are where they are in the cabin, so pets no longer stand in the sky or in the sea
+- Pets visit the bed, bowl, fire, rug, window and light patch in these rooms too, and the window shows each room's own view
+
+## 0.11.1
+
+- Each person now has their own chat with a pet. You no longer see what others said to it, and it answers you without reading their chats. What it remembers is still shared
+
 ## 0.11.0
 
 - Each pet has its own ways: some are busier, some more sociable, each has a favourite spot, and some go to bed up to 45 minutes earlier or later than the others

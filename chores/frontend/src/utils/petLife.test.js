@@ -162,6 +162,10 @@ test('the cabin has its places, the fire is out in summer, and the sun only shin
   assert.deepEqual(CABIN.map(p => p.key), ['bowl', 'bed', 'window', 'rug', 'fire', 'sun']);
   assert.deepEqual(landmarks({ season: 'summer', isDay: false, isRaining: false }).map(p => p.key), ['bowl', 'bed', 'window', 'rug']);
   assert.equal(landmarks({ season: 'summer', isDay: true, isRaining: true }).find(p => p.key === 'window').then[0].emote, '🌧️');
+  // the unlockable rooms have the same furniture, with their own view
+  const space = landmarks({ season: 'summer', isDay: false, isRaining: true, theme: 'bg_space' });
+  assert.deepEqual(space.map(p => p.key), CABIN.map(p => p.key));
+  assert.deepEqual([space[2].then[0].emote, space[5].then[0].emote], ['🪐', '✨']);
 });
 
 test('every pet has its own, lasting ways', () => {
@@ -270,8 +274,8 @@ test('a hop lifts the shadow with it', () => {
 });
 
 test('a pet called to a wall stands on the floor below it, or in the loft or on the sill', () => {
-  assert.deepEqual(standingPlace({ left: 50, top: 40 }, true), { left: 50, top: 62 });
-  assert.deepEqual(standingPlace({ left: 60, top: 15 }, true), { left: 60, top: 24 });
-  assert.deepEqual(standingPlace({ left: 20, top: 45 }, true), { left: 20, top: 50 });
-  assert.deepEqual(standingPlace({ left: 99, top: 99 }, false), { left: 96, top: 97 });
+  assert.deepEqual(standingPlace({ left: 50, top: 40 }), { left: 50, top: 62 });
+  assert.deepEqual(standingPlace({ left: 60, top: 15 }), { left: 60, top: 24 });
+  assert.deepEqual(standingPlace({ left: 20, top: 45 }), { left: 20, top: 50 });
+  assert.deepEqual(standingPlace({ left: 99, top: 99 }), { left: 96, top: 97 });
 });

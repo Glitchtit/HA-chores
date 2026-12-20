@@ -301,12 +301,15 @@ _REMEMBER_RULE = (
 )
 
 
-def _recent_chat(conn: sqlite3.Connection, person_id: str) -> list[sqlite3.Row]:
+def _recent_chat(conn: sqlite3.Connection, person_id: str,
+                 with_person: str | None = None) -> list[sqlite3.Row]:
+    """The pet's latest lines with everyone, or with one person only."""
     rows = conn.execute(
         """SELECT m.sender, m.text, p.name FROM pet_messages m
            LEFT JOIN persons p ON p.entity_id = m.sender
-           WHERE m.person_id = ? ORDER BY m.id DESC LIMIT ?""",
-        (person_id, CHAT_HISTORY),
+           WHERE m.person_id = ? AND (? IS NULL OR m.with_person = ?)
+           ORDER BY m.id DESC LIMIT ?""",
+        (person_id, with_person, with_person, CHAT_HISTORY),
     ).fetchall()
     return rows[::-1]
 
@@ -444,8 +447,8 @@ async def think(conn: sqlite3.Connection, person_id: str, now: datetime) -> None
 
     message = _text(answer.get("message"), 300) if speak else ""
     if message:
-        conn.execute("INSERT INTO pet_messages (person_id, text) VALUES (?, ?)",
-                     (person_id, message))
+        conn.execute("INSERT INTO pet_messages (person_id, with_person, text) VALUES (?, ?, ?)",
+                     (person_id, person_id, message))
         conn.execute("UPDATE pet_minds SET last_message_on = ? WHERE person_id = ?",
                      (now.date().isoformat(), person_id))
         conn.commit()
@@ -542,13 +545,13 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
     history = [
         {"role": "user", "content": f"{m['name'] or 'Someone'}: {m['text']}"}
         if m["sender"] else {"role": "assistant", "content": m["text"]}
-        for m in _recent_chat(conn, person_id)
+        for m in _recent_chat(conn, person_id, sender)
     ]
     situation = await _situation(conn, person_id, text)
     answer = await _ask(
         [{"role": "system", "content":
             f"{_persona(conn, person_id)}\n\n{situation}\n\n"
-            f"You are chatting with {sender_name}. Earlier lines show who wrote them.\n"
+            f"You are chatting with {sender_name}.\n"
             "reply: your answer, one to three short sentences, in the language they write in."
             " Show your personality, and be curious about them.\n" + _REMEMBER_RULE},
          *history,
@@ -559,13 +562,14 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
     if not reply:
         raise AiUnavailable("no reply in the answer")
     conn.execute(
-        "INSERT INTO pet_messages (person_id, sender, text) VALUES (?, ?, ?)",
-        (person_id, sender, text),
+        "INSERT INTO pet_messages (person_id, sender, with_person, text) VALUES (?, ?, ?, ?)",
+        (person_id, sender, sender, text),
     )
     # The sender is reading along, so the reply is not unread.
     conn.execute(
-        "INSERT INTO pet_messages (person_id, text, seen_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
-        (person_id, reply),
+        """INSERT INTO pet_messages (person_id, with_person, text, seen_at)
+           VALUES (?, ?, ?, CURRENT_TIMESTAMP)""",
+        (person_id, sender, reply),
     )
     conn.execute("UPDATE pet_minds SET last_chat_at = CURRENT_TIMESTAMP WHERE person_id = ?",
                  (person_id,))

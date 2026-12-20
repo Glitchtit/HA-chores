@@ -58,31 +58,41 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const routineOf = (pet) => ROUTINES[pet.stage === 'egg' ? 'egg' : pet.state] || ROUTINES.idle;
 const social = (pet) => pet.stage !== 'egg' && (pet.state === 'idle' || pet.state === 'happy');
 
-/* Things in the cabin a pet can go to, and what it does there. The cabin is
- * drawn the same in every season; positions are where the feet go, in percent
- * of the scene. */
-export function landmarks({ season, isDay, isRaining }) {
-  const outside = isRaining ? '🌧️' : !isDay ? '🌙'
+// The unlockable rooms: what the window shows, and the light on the floor
+const THEMES = {
+  bg_meadow: { outside: '🌼', light: '☀️' },
+  bg_beach:  { outside: '🌊', light: '☀️' },
+  bg_forest: { outside: '🍃', light: '☀️' },
+  bg_space:  { outside: '🪐', light: '✨' },
+  bg_aurora: { outside: '🌌', light: '✨' },
+};
+
+/* Things in the room a pet can go to, and what it does there. The cabin, in
+ * every season, and the unlockable rooms (`theme`, a background id) all have
+ * the same furniture in the same places; positions are where the feet go, in
+ * percent of the scene. */
+export function landmarks({ season, isDay, isRaining, theme }) {
+  const room = THEMES[theme];
+  const outside = room ? room.outside : isRaining ? '🌧️' : !isDay ? '🌙'
     : { winter: '❄️', autumn: '🍂', spring: '🌸', summer: '🦋' }[season];
+  const light = room ? room.light : isDay && !isRaining && '☀️';
   return [
     { key: 'bowl',   left: 68, top: 96, facesLeft: false, then: [{ action: 'drink', emote: '💧' }] },
     { key: 'bed',    left: 91, top: 93, facesLeft: true,  then: [{ action: 'nap' }] },
     { key: 'window', left: 22, top: 50, facesLeft: true,  then: [{ action: 'watch', emote: outside }] },
     { key: 'rug',    left: 14, top: 90, facesLeft: false, then: [{ action: 'roll' }, { action: 'sit', emote: '😌' }] },
-    // the fire is out in summer
-    season !== 'summer'
+    // the cabin's fire is out in summer
+    (room || season !== 'summer')
       && { key: 'fire', left: 81, top: 68, facesLeft: false, then: [{ action: 'warm', emote: '🔥' }] },
-    isDay && !isRaining
-      && { key: 'sun', left: 50, top: 75, facesLeft: false, then: [{ action: 'bask', emote: '☀️' }] },
+    light && { key: 'sun', left: 50, top: 75, facesLeft: false, then: [{ action: 'bask', emote: light }] },
   ].filter(Boolean);
 }
 const PLACE_KEYS = ['bowl', 'bed', 'window', 'rug', 'fire', 'sun'];
 
-/* Where a pet called to `point` stands: in the cabin that is on the floor, the
- * windowsill or up in the loft, never on a wall. */
-export function standingPlace({ left, top }, cabin) {
+/* Where a pet called to `point` stands: on the floor, the windowsill or up in
+ * the loft, never on a wall. */
+export function standingPlace({ left, top }) {
   const x = clamp(left, 4, 96);
-  if (!cabin) return { left: x, top: clamp(top, 40, 97) };
   if (top < 32 && x > 38 && x < 80) return { left: x, top: 24 }; // the loft
   if (top < 56 && x > 12 && x < 31) return { left: x, top: 50 }; // the windowsill
   return { left: x, top: clamp(top, 62, 97) };
@@ -159,7 +169,7 @@ export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
  * pets:    [{ id, stage, state, celebrating }], state as in the sprites
  *          (idle, happy, sad, petted)
  * spots:   [{ left, top }] in percent of the scene
- * places:  landmarks() of the room, or [] when it is not the cabin
+ * places:  landmarks() of the room
  * messes:  [{ left, top }] of the mess piles
  * pointer: { left, top } of the mouse over the scene, or null
  * call:    { id, left, top, at } when someone tapped the floor to call a pet;

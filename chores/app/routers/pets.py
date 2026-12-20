@@ -195,13 +195,13 @@ def _require_person(conn, person_id: str) -> None:
 
 
 @router.get("/{person_id}/messages")
-async def list_pet_messages(person_id: str):
-    """The latest 100 chat lines with this pet, oldest first."""
+async def list_pet_messages(person_id: str, viewer: str | None = None):
+    """The latest 100 lines between this pet and the viewer, oldest first."""
     rows = get_connection().execute(
         """SELECT m.id, m.sender, p.name AS sender_name, m.text, m.created_at
            FROM pet_messages m LEFT JOIN persons p ON p.entity_id = m.sender
-           WHERE m.person_id = ? ORDER BY m.id DESC LIMIT 100""",
-        (person_id,),
+           WHERE m.person_id = ? AND m.with_person = ? ORDER BY m.id DESC LIMIT 100""",
+        (person_id, viewer),
     ).fetchall()
     return [dict(r) for r in reversed(rows)]
 
@@ -228,7 +228,7 @@ async def mark_pet_messages_seen(person_id: str):
     conn = get_connection()
     conn.execute(
         """UPDATE pet_messages SET seen_at = CURRENT_TIMESTAMP
-           WHERE person_id = ? AND seen_at IS NULL""",
+           WHERE person_id = ? AND with_person = person_id AND seen_at IS NULL""",
         (person_id,),
     )
     conn.commit()

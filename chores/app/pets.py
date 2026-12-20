@@ -238,7 +238,8 @@ def _mind_view(conn: sqlite3.Connection, person_id: str) -> dict | None:
     mind = mind_row(conn, person_id)
     unread = conn.execute(
         """SELECT COUNT(*) FROM pet_messages
-           WHERE person_id = ? AND sender IS NULL AND seen_at IS NULL""",
+           WHERE person_id = ? AND with_person = person_id
+             AND sender IS NULL AND seen_at IS NULL""",
         (person_id,),
     ).fetchone()[0]
     return {

@@ -15,13 +15,13 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
   const load = useCallback(async () => {
     try {
-      const [msgs, mems] = await Promise.all([api.getPetMessages(petId), api.getPetMemories(petId)]);
+      const [msgs, mems] = await Promise.all([api.getPetMessages(petId, activePerson), api.getPetMemories(petId)]);
       setMessages(msgs);
       setMemories(mems);
     } catch {
       setError('Could not load the chat.');
     }
-  }, [petId]);
+  }, [petId, activePerson]);
 
   // `unread` changes when the pet wrote something on its own
   useEffect(() => { load(); }, [load, unread]);
