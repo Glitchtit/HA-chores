@@ -93,7 +93,7 @@ def add_hobby(conn: sqlite3.Connection, person_id: str, hobby: dict, origin: str
          json.dumps(hobby["moves"]), hobby["line"], strength, origin),
     )
     name = hobby["name"].lower()
-    text = (f"I took up {name}." if origin in ("chat", "self") else f"{origin} taught me {name}.")
+    text = (f"New hobby: {name}." if origin in ("chat", "self") else f"{origin} taught me a new hobby: {name}.")
     pet_world.write_journal(conn, person_id, "hobby", text, hobby["emoji"])
     conn.commit()
     return True

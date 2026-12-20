@@ -1,3 +1,11 @@
+## 0.14.0
+
+- Pets grow on their own. At night a pet may take up a new hobby that grew out of its chats and days, like painting at the window or star counting. You see it do its hobbies in the house, with what it says about them in the thought bubble
+- Hobbies live like habits: the more a pet does them and the more you talk about them, the stronger they get. Forgotten ones fade away, and friends teach each other their hobbies when they talk
+- Pets make wishes for things they can't do yet. When several pets wish for the same thing, the wish is shown on the pet's page for a day, with a Don't send button, and then sent to be built as a new ability. When it ships, the pets write in their journal that their wish came true. Only the wish leaves the house, written without names or anything from your chats; see the new github_token option
+- New options: pet_growth (off, hobbies, or hobbies_and_wishes) and github_token (a GitHub token that can only open issues in the HA-chores repo; without it, wishes stay in the house)
+- The chat tab shows each pet's hobbies and wishes
+
 ## 0.13.0
 
 - Pets learn tricks. Ask your pet in the chat to spin around, dance, roll over, do a backflip, take a bow or jump high. After three practices, at least an hour apart, it knows the trick and shows it off in the house with a ⭐

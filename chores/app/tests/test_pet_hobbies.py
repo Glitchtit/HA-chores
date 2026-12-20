@@ -42,14 +42,14 @@ def test_ninth_hobby_drops_the_weakest(tmp_db):
         assert ph.add_hobby(tmp_db, ALICE, _hobby(name=f"Game {n}"), "chat", n * 10)
     names = [h["name"] for h in ph.hobbies(tmp_db, ALICE)]
     assert len(names) == 8 and "Game 1" not in names and names[0] == "Game 9"
-    assert ("hobby", "I took up game 9.") in _journal(tmp_db)
+    assert ("hobby", "New hobby: game 9.") in _journal(tmp_db)
 
 
 def test_taught_hobby_journal(tmp_db):
     _seed_person(tmp_db)
     assert ph.add_hobby(tmp_db, ALICE, _hobby(), "Glitch", ph.TAUGHT_STRENGTH)
     assert not ph.add_hobby(tmp_db, ALICE, _hobby(), "chat", 40)
-    assert _journal(tmp_db) == [("hobby", "Glitch taught me painting.")]
+    assert _journal(tmp_db) == [("hobby", "Glitch taught me a new hobby: painting.")]
     hobby = ph.hobbies(tmp_db, ALICE)[0]
     assert (hobby["strength"], hobby["origin"], hobby["moves"]) == (20, "Glitch", ["sit", "watch", "scratch"])
 
