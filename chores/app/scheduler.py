@@ -339,3 +339,4 @@ def check_perfect_week(person_entity_id: str) -> bool:
     ).fetchone()["cnt"]
 
     return completed >= assigned
+# fence check
