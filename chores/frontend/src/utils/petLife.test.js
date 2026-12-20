@@ -317,3 +317,60 @@ test('two pets who just talked get together, once', () => {
   assert.equal(step(later, [pet('a'), pet('b')], SPOTS, { now: 9000, hour: 12, meeting }).a.action, null);
   assert.equal(step(later, [pet('a'), pet('b')], SPOTS, { now: 9000, hour: 12, meeting: { ...meeting, key: 8 } }).a.action, 'walk');
 });
+
+const VOCABULARY = JSON.parse(readFileSync(new URL('../../../app/pet_vocabulary.json', import.meta.url)));
+const PAINTING = { id: 'painting', name: 'Painting', emoji: '🎨', place: 'window', moves: ['sit', 'watch', 'scratch'], line: 'I painted the rain.', strength: 90 };
+const SINGING = { id: 'singing', name: 'Singing', emoji: '🎵', place: 'anywhere', moves: ['tilt', 'wiggle'], line: 'La la.', strength: 10 };
+const ROOM = landmarks({ season: 'winter', isDay: true, isRaining: false });
+
+test('every vocabulary move can be played', () => {
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  for (const move of VOCABULARY.moves) {
+    const animation = actionAnimation({ action: move });
+    assert.ok(animation && !animation.includes('undefined'), `${move}: ${animation}`);
+    const keyframe = animation.split(' ')[0];
+    assert.ok(css.includes(`@keyframes ${keyframe} `) || css.includes(`@keyframes ${keyframe}{`), `${move}: no ${keyframe}`);
+  }
+});
+
+test('a pet does its hobbies, stronger ones more', () => {
+  const seen = { painting: 0, singing: 0 };
+  const dids = new Set();
+  live([{ ...pet('a', 'happy'), hobbies: [PAINTING, SINGING] }], { minutes: 240, places: ROOM }, (life, before) => {
+    const me = life.a;
+    if (me.did && me.did !== before.a?.did) {
+      dids.add(me.did.hobby);
+      seen[me.did.hobby] += 1;
+      assert.equal(me.action, me.did.hobby === 'painting' ? 'scratch' : 'wiggle'); // the last move
+      if (me.did.hobby === 'painting') assert.equal(me.at?.key, 'window');
+      assert.equal(me.did.line, me.did.hobby === 'painting' ? 'I painted the rain.' : 'La la.');
+    }
+    if (me.action === 'sit' && before.a?.action === 'walk' && me.at?.key === 'window' && me.queue?.[0]?.action === 'watch') {
+      assert.equal(me.emote, '🎨');
+    }
+  });
+  assert.deepEqual([...dids].sort(), ['painting', 'singing']);
+  assert.ok(seen.painting >= 3 * seen.singing, JSON.stringify(seen));
+});
+
+test('a hobby whose place is not in the room is done on the spot', () => {
+  const fireside = { ...PAINTING, id: 'knitting', place: 'fire', moves: ['scratch'] };
+  const noFire = ROOM.filter(p => p.key !== 'fire');
+  let done = 0;
+  live([{ ...pet('a', 'happy'), hobbies: [fireside] }], { minutes: 120, places: noFire }, (life, before) => {
+    if (life.a.did && life.a.did !== before.a?.did) {
+      done += 1;
+      assert.equal(life.a.action, 'scratch');
+      assert.notEqual(before.a?.action, 'walk');
+    }
+  });
+  assert.ok(done > 0);
+});
+
+test('sad pets and eggs do no hobbies', () => {
+  live([{ ...pet('a', 'sad'), hobbies: [PAINTING] }, { ...pet('b', 'idle', 'egg'), hobbies: [PAINTING] }],
+    { minutes: 120, places: ROOM }, (life) => {
+      assert.equal(life.a.did, undefined);
+      assert.equal(life.b.did, undefined);
+    });
+});

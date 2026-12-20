@@ -540,6 +540,7 @@ function MessPile({ category, spot }) {
 /* ── Thought bubble ───────────────────────────────────────────────────────── */
 
 const THOUGHT_MS = 8000;
+const HOBBY_LINE_MS = 120_000; // how long a hobby's line stays among the thoughts
 
 /* One thought at a time, the pets taking turns, so bubbles never cover each
  * other. Everything marked data-keep-clear in the scene is left visible. */
@@ -627,6 +628,7 @@ function ThoughtBubble({ sceneRef, thinkers }) {
  * Kept apart from the scene, so their every move doesn't redraw all of it. */
 function LivingPets({
   sceneRef, pets, spots, places, messes, meeting, myId, celebratingId, pettedId, pettedKey, petName, onPetClick,
+  onHobby,
 }) {
   const [life, setLife] = useState({});
   const residents = pets.map(pet => ({
@@ -636,6 +638,7 @@ function LivingPets({
     celebrating: pet.person_id === celebratingId,
     tricks: pet.mind?.tricks || [],
     friends: pet.mind?.friends || {},
+    hobbies: pet.mind?.hobbies || [],
   }));
   const latest = useRef({});
   Object.assign(latest.current, { residents, spots, places, messes, meeting, myId });
@@ -664,6 +667,16 @@ function LivingPets({
     const id = setInterval(tick, 500);
     return () => clearInterval(id);
   }, []);
+
+  // A pet finishing a hobby: once per time it does it
+  const hobbySeen = useRef({});
+  useEffect(() => {
+    Object.entries(life).forEach(([id, me]) => {
+      if (!me.did || hobbySeen.current[id] === me.did.at) return;
+      hobbySeen.current[id] = me.did.at;
+      onHobby?.(id, me.did);
+    });
+  }, [life, onHobby]);
 
   // The mouse over the scene, and a tap on the floor to call your pet over
   useEffect(() => {
@@ -854,6 +867,17 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   const sceneRef = useRef(null);
 
   const [household, setHousehold] = useState(null);
+  // What each pet said when it last did a hobby: { [person_id]: { line, emoji, at } }
+  const [hobbyLines, setHobbyLines] = useState({});
+  const householdRef = useRef(null);
+  householdRef.current = household;
+  const handleHobby = useCallback((personId, did) => {
+    const hobby = householdRef.current?.pets?.find(p => p.person_id === personId)
+      ?.mind?.hobbies?.find(h => h.id === did.hobby);
+    if (!hobby) return;
+    api.petHobbyDone(personId, hobby.id).catch(() => {}); // only counts once an hour anyway
+    if (did.line) setHobbyLines(prev => ({ ...prev, [personId]: { line: did.line, emoji: hobby.emoji, at: Date.now() } }));
+  }, []);
   const [celebratingId, setCelebratingId] = useState(null);
   const celebrateTimer = useRef(null);
   const [pettedId, setPettedId] = useState(null);
@@ -1115,6 +1139,9 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   const talk = household?.talks?.find(t => homeIds.has(t.a) && homeIds.has(t.b));
   const byPerson = new Map(atHome.map(p => [p.person_id, p]));
   const thinkers = [
+    ...Object.entries(hobbyLines)
+      .filter(([id, h]) => homeIds.has(id) && Date.now() - h.at < HOBBY_LINE_MS)
+      .map(([id, h]) => ({ person_id: id, name: petName(byPerson.get(id)), thought: h.line, icon: h.emoji })),
     ...(talk?.lines || []).map(line => ({
       person_id: line.person_id, name: petName(byPerson.get(line.person_id)), thought: line.text, icon: '💬',
     })),
@@ -1322,6 +1349,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 pettedKey={pettedKey}
                 petName={petName}
                 onPetClick={handlePetClick}
+                onHobby={handleHobby}
               />
 
               {thinkers.length > 0 && <ThoughtBubble sceneRef={sceneRef} thinkers={thinkers} />}

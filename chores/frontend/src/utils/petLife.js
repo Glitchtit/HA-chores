@@ -34,12 +34,12 @@ const ROUTINES = {
   happy: {
     pause: [2000, 5000], gait: 'hop',
     fidgets: ['hop', 'hop', 'wiggle', 'look', 'stretch', 'tilt', 'dance', 'spin', 'scratch'],
-    plans: { fidget: 5, roam: 2, visit: 1.5, mess: 0.5, play: 2, greet: 2 },
+    plans: { fidget: 5, roam: 2, visit: 1.5, mess: 0.5, play: 2, greet: 2, hobby: 1.5 },
   },
   idle: {
     pause: [4000, 10000], gait: 'waddle',
     fidgets: ['look', 'look', 'stretch', 'tilt', 'wiggle', 'hop', 'shake', 'sniff', 'scratch', 'sit'],
-    plans: { fidget: 6, roam: 1, visit: 2, mess: 1, play: 0.7, greet: 1.2 },
+    plans: { fidget: 6, roam: 1, visit: 2, mess: 1, play: 0.7, greet: 1.2, hobby: 2 },
   },
   sad: { pause: [9000, 18000], fidgets: ['sigh', 'sigh', 'look', 'sit'], plans: { fidget: 1 } },
   egg: { pause: [5000, 12000], fidgets: ['rock', 'rock', 'wobble'], plans: { fidget: 1 } },
@@ -168,9 +168,11 @@ export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
 /* The next moment in the pets' life. Returns `life` itself when nothing changed.
  *
  * life:    { [id]: { spot, at, facesLeft, action, ... } }, as step returned it
- * pets:    [{ id, stage, state, celebrating, tricks, friends }], state as in
- *          the sprites (idle, happy, sad, petted); tricks it has learned, and
- *          friends: { [id]: closeness 0-100 }
+ * pets:    [{ id, stage, state, celebrating, tricks, friends, hobbies }], state
+ *          as in the sprites (idle, happy, sad, petted); tricks it has learned,
+ *          friends: { [id]: closeness 0-100 }, and hobbies as pet_hobbies.py
+ *          has them ({ id, place, moves, emoji, line, strength }). A pet that
+ *          starts the last move of a hobby gets did: { hobby, line, at }.
  * spots:   [{ left, top }] in percent of the scene
  * places:  landmarks() of the room
  * messes:  [{ left, top }] of the mess piles
@@ -319,6 +321,22 @@ export function step(life, pets, spots, {
         let r = rng() * weights.reduce((a, b) => a + b, 0);
         const place = placesFree.find((_, i) => (r -= weights[i]) < 0) || placesFree[0];
         walk(id, place, gait, { queue: place.then.map(item => ({ ...item, facesLeft: place.facesLeft })) });
+      });
+
+      if (pet.hobbies?.length) plan(w.hobby, () => {
+        const weights = pet.hobbies.map(h => Math.max(1, h.strength));
+        let r = rng() * weights.reduce((a, b) => a + b, 0);
+        const hobby = pet.hobbies.find((_, i) => (r -= weights[i]) < 0) || pet.hobbies[0];
+        // a place this room doesn't have, or someone else is at: right here
+        const place = placesFree.find(p => p.key === hobby.place);
+        const queue = hobby.moves.map((action, i) => ({
+          action,
+          ...(i === 0 ? { emote: hobby.emoji } : {}),
+          ...(place ? { facesLeft: place.facesLeft } : {}),
+          ...(i === hobby.moves.length - 1 ? { did: { hobby: hobby.id, line: hobby.line, at: now } } : {}),
+        }));
+        if (place) walk(id, place, gait, { queue });
+        else begin(id, queue[0], queue.slice(1));
       });
 
       if (messes.length) plan(w.mess, () => {
