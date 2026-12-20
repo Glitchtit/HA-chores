@@ -1,3 +1,7 @@
+## 0.9.1
+
+- Thought bubbles no longer cover each other, the pets or the nameplates. The pets take turns, one thought at a time, and each bubble looks for free space close to its pet and shows the pet's name
+
 ## 0.9.0
 
 - Pets have minds of their own. Each one gets its own personality and interests, thinks about its life every couple of hours, and shows the thought in a bubble in the pet house

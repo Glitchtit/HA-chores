@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api';
+import { placeBubble } from '../utils/bubble';
 import PetChat from './PetChat';
 import PetShop from './PetShop';
 
@@ -514,14 +515,72 @@ function MessPile({ category, spot }) {
 
 /* ── Thought bubble ───────────────────────────────────────────────────────── */
 
-// Grows away from the nearest scene edges so it is never cut off.
-function ThoughtBubble({ text, spot }) {
-  const side = spot.left < 33 ? 'left-0' : spot.left > 67 ? 'right-0' : 'left-1/2 -translate-x-1/2';
-  const level = spot.top < 50 ? 'top-full mt-5' : 'bottom-full mb-2';
+const THOUGHT_MS = 8000;
+
+/* One thought at a time, the pets taking turns, so bubbles never cover each
+ * other. Everything marked data-keep-clear in the scene is left visible. */
+function ThoughtBubble({ sceneRef, thinkers }) {
+  const ref = useRef(null);
+  const [turn, setTurn] = useState(0);
+  const [pos, setPos] = useState(null);
+  const { person_id: petId, name, thought } = thinkers[turn % thinkers.length];
+
+  useEffect(() => {
+    const id = setInterval(() => setTurn(t => t + 1), THOUGHT_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  const place = useCallback(() => {
+    const scene = sceneRef.current;
+    const pet = scene?.querySelector(`[data-pet="${CSS.escape(petId)}"]`)?.getBoundingClientRect();
+    if (!pet || !ref.current) return;
+    const origin = scene.getBoundingClientRect();
+    const inScene = (r) => ({
+      left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height,
+    });
+    // Hats stick out above the sprite
+    const head = { x: pet.left + pet.width / 2 - origin.left, y: pet.top - pet.height * 0.12 - origin.top };
+    const keepClear = [...scene.querySelectorAll('[data-keep-clear]')]
+      .map(el => inScene(el.getBoundingClientRect()));
+    const bubble = ref.current;
+    let best = null;
+    // A phone's scene is tight: a wider or narrower bubble may still fit
+    for (const maxWidth of origin.width < 450 ? [130, 160, 200, 110, 90] : [190]) {
+      bubble.style.maxWidth = `${maxWidth}px`;
+      const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
+      const spot = placeBubble(size, origin, head, keepClear);
+      if (!best || spot.hidden < best.hidden) best = { ...spot, maxWidth };
+      if (best.hidden === 0) break;
+    }
+    bubble.style.maxWidth = `${best.maxWidth}px`;
+    setPos(prev => (
+      prev?.left === best.left && prev.top === best.top && prev.maxWidth === best.maxWidth ? prev : best
+    ));
+  }, [sceneRef, petId]);
+
+  // After every render: pets and nameplates move when the parent re-renders
+  useLayoutEffect(place);
+  // Sprites have no height until they load, and the scene scales with the window
+  useEffect(() => {
+    const scene = sceneRef.current;
+    scene?.addEventListener('load', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      scene?.removeEventListener('load', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [sceneRef, place]);
+
   return (
-    <div className={`absolute ${side} ${level} z-10 w-max max-w-[110px] sm:max-w-[190px] pointer-events-none
-                     bg-gray-900/85 text-gray-100 rounded-xl px-2 py-1 text-[9px] sm:text-xs leading-snug`}>
-      💭 {text}
+    <div
+      ref={ref}
+      className="absolute z-[26] w-max pointer-events-none
+                 bg-gray-900/85 text-gray-100 rounded-xl px-2 py-1 text-[10px] sm:text-xs leading-snug"
+      style={pos
+        ? { left: pos.left, top: pos.top, maxWidth: pos.maxWidth }
+        : { left: 0, top: 0, visibility: 'hidden' }}
+    >
+      <span className="font-semibold text-orange-400">{name}</span> 💭 {thought}
     </div>
   );
 }
@@ -869,6 +928,9 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   const myPet = household?.pets?.find(p => p.person_id === viewedPerson);
   const petName = (pet) => pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
   const alive = !!household?.pets?.some(p => p.mind); // the AI is set up
+  const thinkers = (household?.pets || [])
+    .filter(p => p.mind?.thought)
+    .map(p => ({ person_id: p.person_id, name: petName(p), thought: p.mind.thought }));
   const unread = household?.pets?.find(p => p.person_id === activePerson)?.mind?.unread > 0;
   const activeMessCategories = household
     ? Object.entries(household.shared.mess_counts).filter(([, v]) => v > 0)
@@ -1057,6 +1119,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 return (
                   <div
                     key={pet.person_id}
+                    data-pet={pet.person_id}
+                    data-keep-clear
                     className="absolute group"
                     style={{
                       left: `${spot.left}%`,
@@ -1080,15 +1144,12 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                           className={SPRITE_CLS}
                         />
                       </button>
-                      <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
+                      <div data-keep-clear className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
                                       opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                         <span className="text-[9px] sm:text-[10px] bg-gray-900/80 px-1.5 py-0.5 rounded text-gray-200 whitespace-nowrap">
                           {personName}
                         </span>
                       </div>
-                      {pet.mind?.thought && pet.person_id !== pettedId && (
-                        <ThoughtBubble text={pet.mind.thought} spot={spot} />
-                      )}
                       {pet.person_id === pettedId && (
                         <div key={pettedKey} className="absolute inset-x-0 bottom-full pointer-events-none flex justify-center gap-2">
                           <span className="text-lg animate-[heart-float_1s_ease-out_0.1s_forwards] opacity-0">❤️</span>
@@ -1101,9 +1162,11 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 );
               })}
 
+              {thinkers.length > 0 && <ThoughtBubble sceneRef={sceneRef} thinkers={thinkers} />}
+
               {/* Mood badge */}
               {myPet && (
-                <div className="absolute top-2 left-2 text-xs uppercase tracking-widest bg-gray-900/70 px-2 py-0.5 rounded">
+                <div data-keep-clear className="absolute top-2 left-2 text-xs uppercase tracking-widest bg-gray-900/70 px-2 py-0.5 rounded">
                   <span className={MOOD_TONE[myPet.mood] || 'text-gray-300'}>{myPet.mood}</span>
                 </div>
               )}
@@ -1122,6 +1185,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
             return (
               <div
                 key={np.person_id}
+                data-keep-clear
                 className={`absolute select-none ${draggable ? 'cursor-grab active:cursor-grabbing ring-2 ring-orange-400/60 rounded' : ''}`}
                 style={{
                   left: `${np.x}%`,
