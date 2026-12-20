@@ -173,7 +173,7 @@ function PetLife({ life, petName, onChange }) {
       <section className="space-y-2">
         <h4 className={heading}>🫀 Inside</h4>
         <p className="text-sm text-gray-300">
-          {petName} feels {life.feeling_words === 'settled' ? 'settled' : life.feeling_words}.
+          {petName} feels {life.feeling_words}.
         </p>
         {life.project && (
           <div className="flex items-center gap-2 text-sm text-gray-300">

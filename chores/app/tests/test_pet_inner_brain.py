@@ -152,3 +152,10 @@ def test_household_view_has_feelings_presence_and_house(client, ai, tmp_db):
     assert [(r["a"], r["place"], r["hour"]) for r in view["rituals"]] == [(ALICE, "rug", 12)]
     page = client.get(f"/api/pets/{ALICE}/journal").json()
     assert set(page) >= {"feelings", "feeling_words", "project", "beliefs", "culture"}
+
+
+def test_a_date_in_the_past_is_not_kept(tmp_db):
+    _grown(tmp_db, ALICE)
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice skied last week.", "importance": 3, "date": "2020-01-01"},
+                                       {"text": "Alice flies to Oulu.", "importance": 3, "date": "2099-01-01"}])
+    assert [r[0] for r in tmp_db.execute("SELECT on_date FROM pet_memories ORDER BY id")] == [None, "2099-01-01"]

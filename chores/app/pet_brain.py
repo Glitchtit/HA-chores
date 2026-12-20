@@ -214,9 +214,12 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         known.append(words)
         importance = item.get("importance")
         importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
+        on_date = pet_self.clean_date(item.get("date"))
+        if on_date and on_date < date.today().isoformat():
+            on_date = None  # nothing to follow up on: it already happened
         conn.execute(
             "INSERT INTO pet_memories (person_id, source, text, importance, on_date) VALUES (?, ?, ?, ?, ?)",
-            (person_id, source, text, importance, pet_self.clean_date(item.get("date"))),
+            (person_id, source, text, importance, on_date),
         )
     conn.execute(
         """DELETE FROM pet_memories WHERE person_id = ? AND id NOT IN (
@@ -373,8 +376,8 @@ _REMEMBER_RULE = (
     " news. Leave it empty if you learned none. Write each as a full English sentence that"
     " names the person, with real dates instead of words like 'Monday' or 'tomorrow'."
     " Never repeat something you already remember, and never store chores or your own thoughts."
-    " date: the day it is about as YYYY-MM-DD when it has one (an appointment, a trip, an exam),"
-    " else empty."
+    " date: only for a plan still ahead (an appointment, a trip, an exam), its day as YYYY-MM-DD;"
+    " empty for anything that already happened or has no day."
 )
 
 
