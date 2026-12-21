@@ -727,7 +727,8 @@ function LivingPets({
 
   return pets.map((pet, i) => {
     const me = life[pet.person_id];
-    if (!me) return null; // first paint, before the first tick
+    // first paint, before the first tick: nothing, or only what readRemembered() kept
+    if (me?.until === undefined) return null;
     const spot = positionOf(me, spots);
     const design = DESIGNS.includes(pet.pet_design) ? pet.pet_design : 'orange_black';
     const state = me.asleep ? 'sleep' : residents[i].state;

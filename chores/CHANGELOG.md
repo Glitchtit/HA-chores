@@ -1,3 +1,7 @@
+## 0.15.2
+
+- The pet page opens again: since 0.15.1 it went blank the second time you opened it on the same device
+
 ## 0.15.1
 
 - Pets only dance to music, not to the TV, and only when someone is home to play it
