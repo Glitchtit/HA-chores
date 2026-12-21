@@ -41,6 +41,8 @@ WANT_LASTS_HOURS = 72
 MESSAGE_CHANCE = 0.4
 TICK_SECONDS = 600
 SENSE_SECONDS = 60
+MAX_DRIFT_HOURS = 24
+_last_tick_at: datetime | None = None
 
 MAX_MEMORIES = 200
 MEMORIES_IN_PROMPT = 20
@@ -833,7 +835,7 @@ async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
             " in-joke, text: what it is about, under 8 words), nickname (a fond nickname the two"
             f" use for one of the people, about: their name, one of {people}; text: the nickname),"
             " or ritual (something they will do together every day; text: what, under 8 words;"
-            " place, moves and hour 7-21). Usually none.",
+            " place, moves and hour 9-20). Usually none.",
          ])}],
         {"lines": {"type": "array", "minItems": 2, "maxItems": 4, "items": {
             "type": "object", "properties": {"who": {"type": "string", "enum": ["1", "2"]}, "text": _STR},
@@ -879,6 +881,11 @@ async def tick(now: datetime) -> None:
     """Let every pet do whatever it is due for."""
     if not pets.ai_url():
         return
+    global _last_tick_at
+    # the time that really passed: ticks run long, or not at all while the AI is down
+    hours = TICK_SECONDS / 3600 if _last_tick_at is None else \
+        min(MAX_DRIFT_HOURS, max(0.0, (now - _last_tick_at).total_seconds() / 3600))
+    _last_tick_at = now
     conn = get_connection()
     today = now.date().isoformat()
     failed = None
@@ -888,8 +895,7 @@ async def tick(now: datetime) -> None:
         mind = pets.mind_row(conn, person_id)
         stage = pets.get_pet_view(conn, person_id)["stage"]
         seen = pet_senses.presence(conn, person_id)
-        pet_feelings.drift(conn, person_id, TICK_SECONDS / 3600,
-                           seen["hours"] or 0 if seen["home"] is False else 0)
+        pet_feelings.drift(conn, person_id, hours, seen["hours"] or 0 if seen["home"] is False else 0)
         try:
             if not mind["personality"]:
                 await hatch(conn, person_id)
@@ -943,27 +949,34 @@ async def _grow_wishes(conn: sqlite3.Connection) -> None:
         await pet_wishes.file_wish(conn, wish, token)
 
 
-async def life_loop() -> None:
-    """Look around the house every minute; live (with the AI) every TICK_SECONDS."""
+async def _live() -> None:
+    """One tick, with its errors logged."""
     global _ai_was_down
-    last_tick = 0.0
+    try:
+        await tick(datetime.now())
+        _ai_was_down = False
+    except AiUnavailable as e:
+        # Once per outage: the server can be off for days.
+        if not _ai_was_down:
+            logger.warning("Pets are napping, the AI server is not available: %s", e)
+        _ai_was_down = True
+    except Exception as e:
+        logger.error("Pet life tick failed: %s", e)
+
+
+async def life_loop() -> None:
+    """Look around the house every minute; live (with the AI) every TICK_SECONDS,
+    in the background, so a slow AI doesn't stop the pets noticing who comes home."""
+    living, last_tick = None, None
     while True:
         try:
             await pet_senses.sense(get_connection())
         except Exception as e:
             logger.error("Pets could not look around: %s", e)
-        if asyncio.get_running_loop().time() - last_tick >= TICK_SECONDS or not last_tick:
-            last_tick = asyncio.get_running_loop().time()
-            try:
-                await tick(datetime.now())
-                _ai_was_down = False
-            except AiUnavailable as e:
-                # Once per outage: the server can be off for days.
-                if not _ai_was_down:
-                    logger.warning("Pets are napping, the AI server is not available: %s", e)
-                _ai_was_down = True
-            except Exception as e:
-                logger.error("Pet life tick failed: %s", e)
+        clock = asyncio.get_running_loop().time()
+        if (living is None or living.done()) and (last_tick is None or clock - last_tick >= TICK_SECONDS):
+            last_tick = clock
+            living = asyncio.create_task(_live())
         await asyncio.sleep(SENSE_SECONDS)
 
 

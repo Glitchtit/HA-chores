@@ -130,6 +130,7 @@ def test_chat_and_tricks_move_feelings(client, ai, tmp_db):
 
 def test_tick_drifts_feelings(ai, tmp_db, monkeypatch):
     monkeypatch.setattr(pf.random, "uniform", lambda a, b: 0)  # no wobble
+    monkeypatch.setattr(pet_brain, "_last_tick_at", None)
     _grown(tmp_db, ALICE, BOB)
     for _ in range(6):
         pf.feel(tmp_db, ALICE, "owner_left")  # 80
@@ -171,3 +172,39 @@ def test_a_follow_up_stays_due_until_it_is_said(ai, tmp_db, monkeypatch):
     ai.answer = {"thought": "Hm.", "message": ""}
     asyncio.run(pet_brain.think(tmp_db, ALICE, datetime(2026, 12, 20, 10, 0)))
     assert tmp_db.execute("SELECT followed_up FROM pet_memories").fetchone()[0] == 0
+
+
+def test_feelings_drift_by_the_time_that_really_passed(ai, tmp_db, monkeypatch):
+    monkeypatch.setattr(pf.random, "uniform", lambda a, b: 0)
+    monkeypatch.setattr(pet_brain, "_last_tick_at", None)
+    _grown(tmp_db, ALICE, BOB)
+    ai.answer = {"thought": "Hm.", "kind": "nothing"}
+    for _ in range(6):
+        pf.feel(tmp_db, ALICE, "owner_left")  # 80
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 20, 23, 0)))
+    after_one_tick = pf.feelings(tmp_db, ALICE)["lonely"]
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 1, 0)))  # two hours later
+    assert after_one_tick - pf.feelings(tmp_db, ALICE)["lonely"] >= 10
+
+
+def test_the_house_is_watched_while_the_pets_think(monkeypatch):
+    looks = []
+    thinking = asyncio.Event()
+
+    async def sense(conn):
+        looks.append(1)
+
+    async def slow_tick(now):
+        thinking.set()
+        await asyncio.sleep(3600)
+    monkeypatch.setattr(pet_brain.pet_senses, "sense", sense)
+    monkeypatch.setattr(pet_brain, "tick", slow_tick)
+    monkeypatch.setattr(pet_brain, "SENSE_SECONDS", 0.01)
+    monkeypatch.setattr(pet_brain, "get_connection", lambda: None)
+
+    async def run():
+        loop = asyncio.create_task(pet_brain.life_loop())
+        await asyncio.sleep(0.1)
+        loop.cancel()
+    asyncio.run(run())
+    assert thinking.is_set() and len(looks) >= 5

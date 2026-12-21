@@ -4,6 +4,7 @@ Nothing read here leaves the add-on."""
 
 import logging
 import sqlite3
+from datetime import datetime, timezone
 
 import pet_feelings
 from ha_client import get_states
@@ -22,12 +23,14 @@ def read_house(states: list[dict]) -> dict:
         if entity.startswith("person."):
             if state not in ("unknown", "unavailable"):  # a tracker that hiccups is not someone leaving
                 people[entity] = state == "home"
-        elif entity.startswith("media_player.") and state == "playing":
-            music = True
+        elif (entity.startswith("media_player.") and state == "playing"
+              and (s.get("attributes") or {}).get("media_content_type") == "music"):
+            music = True  # music only: not the TV
         elif entity.startswith("light.") and state in ("on", "off"):
             lights += 1
             lights_on += state == "on"
-    return {"people": people, "music": music, "lights_on": lights_on, "lights": lights}
+    # nobody home: the music is playing somewhere else, like on a phone
+    return {"people": people, "music": music and any(people.values()), "lights_on": lights_on, "lights": lights}
 
 
 def update_presence(conn: sqlite3.Connection, people: dict) -> list[tuple[str, str]]:
@@ -40,7 +43,9 @@ def update_presence(conn: sqlite3.Connection, people: dict) -> list[tuple[str, s
         if person_id not in household:
             continue
         if person_id not in known:
-            conn.execute("INSERT INTO pet_presence (person_id, home) VALUES (?, ?)", (person_id, int(home)))
+            # someone already away is missed from now on; someone home has been home "always"
+            conn.execute("INSERT INTO pet_presence (person_id, home, since) VALUES (?, ?, ?)",
+                         (person_id, int(home), None if home else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
         elif known[person_id] != home:
             conn.execute("UPDATE pet_presence SET home = ?, since = CURRENT_TIMESTAMP WHERE person_id = ?",
                          (int(home), person_id))

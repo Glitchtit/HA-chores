@@ -177,3 +177,10 @@ def test_luck_waits_for_message_hours(tmp_db):
     assert me.followups(tmp_db, ALICE, datetime(2026, 12, 22, 8, 0)) == []
     _memory(tmp_db, "Alice had an exam.", "2026-12-21", followed=1)
     assert me.followups(tmp_db, ALICE, datetime(2026, 12, 22, 8, 0)) == []
+
+
+def test_wrong_belief_reads_well_without_a_full_stop(tmp_db):
+    _seed_person(tmp_db)
+    me.change_beliefs(tmp_db, ALICE, [{"change": "new", "about": "Alice", "belief": "Alice hates rain"}])
+    me.change_beliefs(tmp_db, ALICE, [{"change": "wrong", "id": me.beliefs(tmp_db, ALICE)[0]["id"]}])
+    assert _journal(tmp_db)[0][2] == "I thought: Alice hates rain. I was wrong!"

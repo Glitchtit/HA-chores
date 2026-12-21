@@ -140,7 +140,7 @@ def change_beliefs(conn: sqlite3.Connection, person_id: str, changes) -> None:
         if kind == "wrong":
             conn.execute("DELETE FROM pet_beliefs WHERE id = ?", (row["id"],))
             pet_world.write_journal(conn, person_id, "self",
-                                    f"I thought: {row['text']} I was wrong!", "💡")
+                                    f"I thought: {row['text'].rstrip(' .!')}. I was wrong!", "💡")
         elif kind in ("stronger", "weaker"):
             conn.execute("UPDATE pet_beliefs SET confidence = MIN(5, confidence + ?), updated_at = CURRENT_TIMESTAMP"
                          " WHERE id = ?", (1 if kind == "stronger" else -1, row["id"]))

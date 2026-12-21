@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import time
 import logging
+import json
+
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -134,13 +136,24 @@ async def send_notification(
         return False
 
 
+# Only what the pets notice, rendered by HA: a few KB instead of every state each minute
+_HOUSE_TEMPLATE = (
+    "[{% for s in states.person | list + states.media_player | list + states.light | list %}"
+    "{{ {'entity_id': s.entity_id, 'state': s.state,"
+    " 'attributes': {'media_content_type': s.attributes.get('media_content_type')}} | to_json }}"
+    "{{ ',' if not loop.last }}{% endfor %}]"
+)
+
+
 async def get_states() -> list[dict] | None:
-    """Every entity's state, or None when Home Assistant is unreachable."""
+    """The states of the people, media players and lights, or None when Home
+    Assistant is unreachable."""
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(f"{HA_URL}/api/states", headers=_headers())
+            resp = await client.post(f"{HA_URL}/api/template", headers=_headers(),
+                                     json={"template": _HOUSE_TEMPLATE})
             resp.raise_for_status()
-            return resp.json()
+            return json.loads(resp.text)
     except Exception as e:
         logger.debug("Could not fetch states: %s", e)
         return None

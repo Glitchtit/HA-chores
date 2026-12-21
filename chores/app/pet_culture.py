@@ -11,7 +11,7 @@ import pet_world
 KINDS = ("ritual", "joke", "nickname")
 MAX_PER_PAIR = 6
 TEXT_CHARS = 80
-RITUAL_HOURS = range(7, 22)
+RITUAL_HOURS = range(9, 21)  # when every pet is awake, whatever its bedtime (petLife.js)
 
 
 def _pair(a: str, b: str) -> tuple[str, str]:
@@ -29,9 +29,11 @@ def coin(conn: sqlite3.Connection, a: str, b: str, raw, names: dict) -> bool:
         return False
     about = place = moves = hour = None
     if kind == "nickname":
-        about = str(raw.get("about") or "")
-        if not conn.execute("SELECT 1 FROM persons WHERE name = ?", (about,)).fetchone():
+        row = conn.execute("SELECT name FROM persons WHERE name = ? COLLATE NOCASE",
+                           (str(raw.get("about") or ""),)).fetchone()
+        if not row:
             return False
+        about = row["name"]
     if kind == "ritual":
         place, moves, hour = raw.get("place"), raw.get("moves"), raw.get("hour")
         if (place not in pet_hobbies.PLACES or not isinstance(moves, list)

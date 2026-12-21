@@ -13,7 +13,7 @@ STATES = [
     {"entity_id": "person.alice", "state": "home"},
     {"entity_id": "person.bob", "state": "not_home"},
     {"entity_id": "person.carol", "state": "Work"},
-    {"entity_id": "media_player.kitchen", "state": "playing"},
+    {"entity_id": "media_player.kitchen", "state": "playing", "attributes": {"media_content_type": "music"}},
     {"entity_id": "media_player.tv", "state": "off"},
     {"entity_id": "light.hall", "state": "on"},
     {"entity_id": "light.kitchen", "state": "off"},
@@ -94,3 +94,34 @@ def test_unknown_or_unavailable_trackers_are_not_leaving():
                            {"entity_id": "person.bob", "state": "unknown"},
                            {"entity_id": "person.carol", "state": "home"}])
     assert house["people"] == {"person.carol": True}
+
+
+def test_music_means_music_with_someone_home():
+    def house(people_home, kind):
+        return ps.read_house([{"entity_id": "person.alice", "state": "home" if people_home else "not_home"},
+                              {"entity_id": "media_player.x", "state": "playing",
+                               "attributes": {"media_content_type": kind}}])["music"]
+    assert house(True, "music") is True
+    assert house(True, "tvshow") is False   # the TV is not music
+    assert house(False, "music") is False   # a phone playing far away
+
+
+def test_someone_already_away_at_first_sighting_is_missed_from_then(tmp_db):
+    _people(tmp_db)
+    ps.update_presence(tmp_db, {ALICE: True, BOB: False})
+    assert ps.presence(tmp_db, BOB)["hours"] is not None
+    assert ps.presence(tmp_db, ALICE)["hours"] is None
+
+
+def test_get_states_asks_only_for_people_players_and_lights(monkeypatch):
+    import httpx
+    import ha_client
+    seen = {}
+
+    def handle(request):
+        seen["path"], seen["body"] = request.url.path, request.content.decode()
+        return httpx.Response(200, text='[{"entity_id": "person.alice", "state": "home", "attributes": {}}]')
+    real = httpx.AsyncClient
+    monkeypatch.setattr(ha_client.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
+    assert asyncio.run(ha_client.get_states()) == [{"entity_id": "person.alice", "state": "home", "attributes": {}}]
+    assert seen["path"].endswith("/api/template") and "states.person" in seen["body"]

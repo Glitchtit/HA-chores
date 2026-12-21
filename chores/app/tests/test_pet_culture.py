@@ -66,3 +66,18 @@ def test_situation_lines(tmp_db):
     assert pc.situation(tmp_db, ALICE, NAMES) == [
         "With Glitch you share: an in-joke about the sock that got away; you call Bob 'the factory builder';"
         " a ritual: watch the snow at dusk (at 16:00)."]
+
+
+def test_rituals_only_while_pets_are_surely_awake(tmp_db):
+    _people(tmp_db)
+    ritual = {"kind": "ritual", "text": "stretch", "place": "rug", "moves": ["stretch"]}
+    assert not pc.coin(tmp_db, ALICE, BOB, {**ritual, "hour": 8}, NAMES)
+    assert not pc.coin(tmp_db, ALICE, BOB, {**ritual, "hour": 21}, NAMES)
+    assert pc.coin(tmp_db, ALICE, BOB, {**ritual, "hour": 9}, NAMES)
+    assert pc.coin(tmp_db, ALICE, BOB, {**ritual, "hour": 20, "text": "late stretch"}, NAMES)
+
+
+def test_a_nickname_matches_the_name_in_any_case(tmp_db):
+    _people(tmp_db)
+    assert pc.coin(tmp_db, ALICE, BOB, {"kind": "nickname", "text": "Big Feet", "about": "bob"}, NAMES)
+    assert pc.of_pet(tmp_db, ALICE)[0]["about"] == "Bob"
