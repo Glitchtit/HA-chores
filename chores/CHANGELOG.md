@@ -1,3 +1,13 @@
+## 0.15.0
+
+- Pets notice the real house. They see who is home through Home Assistant: a pet hurries to the front to greet its person coming home, and misses them when they are away for long. They dance when music plays and notice when the lights go out
+- Pets have feelings that last: lonely, content, curious and restless. Chats, visits, trips and time change them, and they lean what a pet does in the house and what it thinks and says
+- Pets look ahead. Tell your pet about a plan with a day, like an exam or a trip, and it wishes you luck that morning and asks how it went in the evening. Pets also take on little projects of their own over a few days, and finish them, or sometimes give up
+- Pets form beliefs about the people, the other pets and themselves, and find out when they were wrong. On Sunday nights they look back on how they have changed
+- Pets' memories are not perfect: small old things slip away, and some details get hazy. Their favourite spot in the house changes from week to week
+- Pets share a little culture: in-jokes, nicknames for the people, and rituals they keep together every day at the same hour, like watching the snow from the window
+- The chat tab shows how a pet feels inside: its feelings, project, beliefs and what it shares with friends
+
 ## 0.14.0
 
 - Pets grow on their own. At night a pet may take up a new hobby that grew out of its chats and days, like painting at the window or star counting. You see it do its hobbies in the house, with what it says about them in the thought bubble
