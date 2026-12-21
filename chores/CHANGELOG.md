@@ -1,3 +1,13 @@
+## 0.15.3
+
+- A pet told about two appointments on different days remembers both. Before, it kept only the first
+- Pet memories and what the pets are told show dates in your local time, not UTC
+- A pet wish that comes true after it expired is marked as come true, and a wish that gets ready again is not sent to GitHub a second time
+- The pets' nightly dreaming lists at most 30 wishes, so it stays quick however many wishes they have made
+- Pets can give a nickname to a name with Ä or Ö typed in lower case
+- The README says what leaves your network: with `pet_growth` on `hobbies_and_wishes` and a `github_token`, wishes are opened as public GitHub issues. Correction to 0.14.0: a wish is made up from a pet's recent chats and days. Names, links, @ and # are taken out, but other words from your chats can end up in it
+- The README lists the `pet_growth` and `github_token` options
+
 ## 0.15.2
 
 - The pet page opens again: since 0.15.1 it went blank the second time you opened it on the same device
