@@ -81,3 +81,10 @@ def test_a_nickname_matches_the_name_in_any_case(tmp_db):
     _people(tmp_db)
     assert pc.coin(tmp_db, ALICE, BOB, {"kind": "nickname", "text": "Big Feet", "about": "bob"}, NAMES)
     assert pc.of_pet(tmp_db, ALICE)[0]["about"] == "Bob"
+
+
+def test_nickname_for_a_non_ascii_name_in_lower_case(tmp_db):
+    _people(tmp_db)
+    _seed_person(tmp_db, "person.dave", "Äiti")
+    assert pc.coin(tmp_db, ALICE, BOB, {"kind": "nickname", "text": "the boss", "about": "äiti"}, NAMES)
+    assert pc.of_pet(tmp_db, ALICE)[0]["about"] == "Äiti"
