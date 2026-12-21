@@ -14,7 +14,7 @@ import logging
 import random
 import re
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
@@ -154,6 +154,12 @@ def _text(value, limit: int) -> str:
 
 def _list(value) -> list:
     return value if isinstance(value, list) else []
+
+
+def _local_day(utc_text: str) -> str:
+    """The local date (YYYY-MM-DD) of a UTC SQLite timestamp."""
+    when = datetime.fromisoformat(utc_text).replace(tzinfo=timezone.utc)
+    return when.astimezone().strftime("%Y-%m-%d")
 
 
 _STR = {"type": "string"}
@@ -360,12 +366,12 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     days = pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     if days:
         lines.append("Your recent days:")
-        lines += [f"- {d['created_at'][:10]}: {d['text']}" for d in days]
+        lines += [f"- {_local_day(d['created_at'])}: {d['text']}" for d in days]
     memories = pet_self.hazy(recall(conn, person_id, about))
     if memories:
         lines.append("What you remember:")
         lines += [
-            f"- {m['text']} ({m['created_at'][:10]}{', from ' + m['source'] if m['source'] else ''})"
+            f"- {m['text']} ({_local_day(m['created_at'])}{', from ' + m['source'] if m['source'] else ''})"
             for m in memories
         ]
         if any(m["text"].endswith("(not quite sure)") for m in memories):
@@ -557,7 +563,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         (person_id,),
     ).fetchall()
     listed = "\n".join(
-        f"{m['id']}: {m['text']} ({m['created_at'][:10]}, importance {m['importance']})"
+        f"{m['id']}: {m['text']} ({_local_day(m['created_at'])}, importance {m['importance']})"
         for m in memories
     )
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}" for m in _recent_chat(conn, person_id))
@@ -621,7 +627,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
 
 def _days(conn: sqlite3.Connection, person_id: str) -> str:
     return "\n".join(
-        f"- {d['created_at'][:10]}: {d['text']}"
+        f"- {_local_day(d['created_at'])}: {d['text']}"
         for d in pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     )
 
