@@ -13,7 +13,10 @@ if [[ $branch != pet-growth/* ]] && ! grep -qx 'chores/app/pet_growth_shipped.js
 fi
 
 allowed='^chores/app/pet_[a-z0-9_]+\.(py|json)$|^chores/app/routers/pet_[a-z0-9_]+\.py$|^chores/app/tests/test_pet_[a-z0-9_]+\.py$|^chores/frontend/src/utils/petLife[A-Za-z.]*\.js$|^chores/frontend/src/components/Pet[A-Za-z]*\.jsx$|^chores/frontend/src/index\.css$|^chores/CHANGELOG\.md$|^chores/config\.json$'
-outside=$(grep -Ev "$allowed" <<<"$changed" || true)
+# pet files a wish may not change: where wishes are filed on GitHub (the repository, the
+# brief, the token sent) and where the pets read Home Assistant
+denied='^chores/app/pet_wishes\.py$|^chores/app/pet_senses\.py$'
+outside=$({ grep -Ev "$allowed" <<<"$changed"; grep -E "$denied" <<<"$changed"; } || true)
 if [[ -n $outside ]]; then
   echo "A pet wish may only change pet files. Outside the fence:"
   echo "$outside"

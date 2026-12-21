@@ -39,7 +39,7 @@ BRIEF = """A pet in the Chores add-on made this wish, and the household's pets w
 Build it as a new pet ability.
 
 - One pull request on the branch `pet-growth/wish-{id}`, never mixed into another change.
-- Only these paths may change (CI fails otherwise): `chores/app/pet_*.py`, `chores/app/routers/pet_*.py`, `chores/app/pet_vocabulary.json`, `chores/app/pet_growth_shipped.json`, `chores/app/tests/test_pet_*.py`, `chores/frontend/src/utils/petLife*.js`, `chores/frontend/src/components/Pet*.jsx`, `chores/frontend/src/index.css`, `chores/CHANGELOG.md`, `chores/config.json`.
+- Only these paths may change (CI fails otherwise): `chores/app/pet_*.py` (not `pet_wishes.py` or `pet_senses.py`), `chores/app/routers/pet_*.py`, `chores/app/pet_vocabulary.json`, `chores/app/pet_growth_shipped.json`, `chores/app/tests/test_pet_*.py`, `chores/frontend/src/utils/petLife*.js`, `chores/frontend/src/components/Pet*.jsx`, `chores/frontend/src/index.css`, `chores/CHANGELOG.md`, `chores/config.json`.
 - A new move: add it to `pet_vocabulary.json`, give it an `ACTION_MS` entry in `petLife.js` and a `pet-<move>` keyframe in `index.css`. From then on the pets can use it in their hobbies.
 - Something to keep: store it with `pet_hobbies.put_thing` / `get_thing` / `things`. A new endpoint goes in a new `chores/app/routers/pet_<name>.py` with a `router`; it is mounted on its own.
 - Add tests. Bump the patch version in `chores/config.json` and add a changelog entry.

@@ -95,3 +95,13 @@ def test_other_branches_are_not_fenced(repo):
     _branch(repo)
     head = _change(repo, {"chores/app/scheduler.py": "x = 2\n"})
     assert _fence(repo, head, branch="torvalds/daily-HA-chores-2026-12-22").returncode == 0
+
+
+@pytest.mark.parametrize("path", ["chores/app/pet_wishes.py", "chores/app/pet_senses.py"])
+def test_the_wish_filer_and_the_senses_are_outside_the_fence(repo, path):
+    # pet_wishes.py files wishes on GitHub with the token, pet_senses.py reads Home Assistant
+    _change(repo, {path: "x = 1\n"})  # on main
+    _branch(repo)
+    head = _change(repo, {path: "x = 2\n", "chores/app/pet_hobbies.py": "y = 1\n"})
+    result = _fence(repo, head)
+    assert result.returncode == 1 and path in result.stdout and "pet_hobbies.py" not in result.stdout
