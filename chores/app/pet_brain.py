@@ -202,8 +202,8 @@ def _same(a: set[str], b: set[str]) -> bool:
 def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") -> None:
     """Store what the AI wants to keep, then drop the least important overflow."""
     known = [
-        _words(r["text"]) for r in conn.execute(
-            "SELECT text FROM pet_memories WHERE person_id = ?", (person_id,)
+        (_words(r["text"]), r["on_date"]) for r in conn.execute(
+            "SELECT text, on_date FROM pet_memories WHERE person_id = ?", (person_id,)
         )
     ]
     for item in _list(items)[:3]:
@@ -211,14 +211,15 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
             continue
         text = _text(item.get("text"), 240)
         words = _words(text)
-        if not text or any(_same(words, k) for k in known):
-            continue
-        known.append(words)
-        importance = item.get("importance")
-        importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         on_date = pet_self.clean_date(item.get("date"))
         if on_date and on_date < date.today().isoformat():
             on_date = None  # nothing to follow up on: it already happened
+        if not text or any(on_date == k_on_date and _same(words, k_words)
+                           for k_words, k_on_date in known):
+            continue
+        known.append((words, on_date))
+        importance = item.get("importance")
+        importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         conn.execute(
             "INSERT INTO pet_memories (person_id, source, text, importance, on_date) VALUES (?, ?, ?, ?, ?)",
             (person_id, source, text, importance, on_date),

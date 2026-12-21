@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -216,6 +216,16 @@ def test_same_fact_in_other_words_is_stored_once(ai, tmp_db):
                  "Alice's sister Elin works as a nurse in Turku."):
         pet_brain.remember(tmp_db, ALICE, [{"text": text, "importance": 5}])
     assert len(_memories(tmp_db)) == 2
+
+
+def test_two_appointments_on_different_days_are_both_remembered(ai, tmp_db):
+    d1 = date.today() + timedelta(days=2)
+    d2 = d1 + timedelta(days=7)
+    for d in (d1, d2):
+        pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d}.",
+                                            "importance": 4, "date": d.isoformat()}])
+    days = [r[0] for r in tmp_db.execute("SELECT on_date FROM pet_memories ORDER BY id")]
+    assert days == [d1.isoformat(), d2.isoformat()]
 
 
 def test_recall_prefers_the_topic(ai, tmp_db, monkeypatch):
