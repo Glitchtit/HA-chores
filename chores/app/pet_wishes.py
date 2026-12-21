@@ -25,6 +25,8 @@ MIN_PRESSURE = 2
 READY_EVERY_DAYS = 7
 VETO_HOURS = 24
 FILED_DAYS = 14
+WISHES_IN_PROMPT = 30   # the nightly prompt lists at most this many wishes
+SETTLED_IN_PROMPT = 10  # of which at most this many dreams and come-true ones
 SHIPPED_PATH = os.path.join(os.path.dirname(__file__), "pet_growth_shipped.json")
 _LINK = re.compile(r"(https?://|www\.)\S*", re.IGNORECASE)
 REPO = "Glitchtit/HA-chores"
@@ -37,7 +39,7 @@ BRIEF = """A pet in the Chores add-on made this wish, and the household's pets w
 Build it as a new pet ability.
 
 - One pull request on the branch `pet-growth/wish-{id}`, never mixed into another change.
-- Only these paths may change (CI fails otherwise): `chores/app/pet_*.py`, `chores/app/routers/pet_*.py`, `chores/app/pet_vocabulary.json`, `chores/app/pet_growth_shipped.json`, `chores/app/tests/test_pet_*.py`, `chores/frontend/src/utils/petLife*.js`, `chores/frontend/src/components/Pet*.jsx`, `chores/frontend/src/index.css`, `chores/CHANGELOG.md`, `chores/config.json`.
+- Only these paths may change (CI fails otherwise): `chores/app/pet_*.py` (not `pet_wishes.py` or `pet_senses.py`), `chores/app/routers/pet_*.py`, `chores/app/pet_vocabulary.json`, `chores/app/pet_growth_shipped.json`, `chores/app/tests/test_pet_*.py`, `chores/frontend/src/utils/petLife*.js`, `chores/frontend/src/components/Pet*.jsx`, `chores/frontend/src/index.css`, `chores/CHANGELOG.md`, `chores/config.json`.
 - A new move: add it to `pet_vocabulary.json`, give it an `ACTION_MS` entry in `petLife.js` and a `pet-<move>` keyframe in `index.css`. From then on the pets can use it in their hobbies.
 - Something to keep: store it with `pet_hobbies.put_thing` / `get_thing` / `things`. A new endpoint goes in a new `chores/app/routers/pet_<name>.py` with a `router`; it is mounted on its own.
 - Add tests. Bump the patch version in `chores/config.json` and add a changelog entry.
@@ -118,6 +120,15 @@ def known_wishes(conn: sqlite3.Connection) -> list[dict]:
         "SELECT * FROM pet_wishes WHERE status != 'dropped' ORDER BY id")]
 
 
+def prompt_wishes(conn: sqlite3.Connection) -> list[dict]:
+    """The wishes a new one is compared with at night: every one still on its way,
+    and only the newest dreams and come-true ones, so the prompt stays small."""
+    wishes = known_wishes(conn)
+    settled = [w for w in wishes if w["status"] in ("dream", "shipped")][-SETTLED_IN_PROMPT:]
+    keep = {w["id"] for w in settled} | {w["id"] for w in wishes if w["status"] not in ("dream", "shipped")}
+    return [w for w in wishes if w["id"] in keep][-WISHES_IN_PROMPT:]
+
+
 def _journal_all(conn: sqlite3.Connection, pets: list[str], text: str, emoji: str) -> None:
     """A journal line for each wishing pet whose person is still in the house."""
     here = {r[0] for r in conn.execute("SELECT entity_id FROM persons")}
@@ -159,13 +170,15 @@ def due(conn: sqlite3.Connection) -> list[dict]:
 
 
 def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
-    """Wishes whose code shipped come true."""
+    """Wishes whose code shipped come true, even if they expired while the update was on its way."""
     try:
         with open(path) as f:
             shipped = {int(i) for i in json.load(f).get("shipped", [])}
     except (OSError, ValueError, TypeError):
         return
-    for row in conn.execute("SELECT * FROM pet_wishes WHERE status = 'filed'").fetchall():
+    # Only wishes this house filed: another house's wish with the same id has not shipped.
+    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped') "
+                            "AND issue_number IS NOT NULL").fetchall():
         if row["id"] in shipped:
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
             _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
@@ -195,7 +208,13 @@ def wishes_of(conn: sqlite3.Connection, person_id: str) -> list[dict]:
 
 async def file_wish(conn: sqlite3.Connection, wish: dict, token: str) -> bool:
     """Send a due wish to the code agent as a GitHub issue. False when GitHub
-    refused or was unreachable; the wish stays ready and is tried again."""
+    refused or was unreachable; the wish stays ready and is tried again.
+    A wish that expired and got ready again keeps its first issue: no second one."""
+    if wish.get("issue_number"):
+        conn.execute("UPDATE pet_wishes SET status = 'filed', filed_at = CURRENT_TIMESTAMP WHERE id = ?",
+                     (wish["id"],))
+        conn.commit()
+        return True
     title = wish["text"] if len(wish["text"]) <= 70 else wish["text"][:67].rstrip() + "..."
     try:
         async with httpx.AsyncClient(timeout=20) as client:

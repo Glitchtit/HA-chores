@@ -142,7 +142,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
                 <span className="flex-1 min-w-0 break-words">
                   {m.text}
                   <span className="block text-[10px] text-gray-500">
-                    {m.created_at.slice(0, 10)}{m.source && ` · from ${m.source}`}
+                    {new Date(`${m.created_at.replace(' ', 'T')}Z`).toLocaleDateString()}{m.source && ` · from ${m.source}`}
                   </span>
                 </span>
                 <button type="button" onClick={() => forget(m.id)} aria-label={`Forget: ${m.text}`}

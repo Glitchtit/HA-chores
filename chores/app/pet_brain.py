@@ -14,7 +14,7 @@ import logging
 import random
 import re
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
@@ -156,6 +156,12 @@ def _list(value) -> list:
     return value if isinstance(value, list) else []
 
 
+def _local_day(utc_text: str) -> str:
+    """The local date (YYYY-MM-DD) of a UTC SQLite timestamp."""
+    when = datetime.fromisoformat(utc_text).replace(tzinfo=timezone.utc)
+    return when.astimezone().strftime("%Y-%m-%d")
+
+
 _STR = {"type": "string"}
 _REMEMBER = {
     "type": "array",
@@ -202,8 +208,8 @@ def _same(a: set[str], b: set[str]) -> bool:
 def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") -> None:
     """Store what the AI wants to keep, then drop the least important overflow."""
     known = [
-        _words(r["text"]) for r in conn.execute(
-            "SELECT text FROM pet_memories WHERE person_id = ?", (person_id,)
+        (_words(r["text"]), r["on_date"]) for r in conn.execute(
+            "SELECT text, on_date FROM pet_memories WHERE person_id = ?", (person_id,)
         )
     ]
     for item in _list(items)[:3]:
@@ -211,14 +217,15 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
             continue
         text = _text(item.get("text"), 240)
         words = _words(text)
-        if not text or any(_same(words, k) for k in known):
-            continue
-        known.append(words)
-        importance = item.get("importance")
-        importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         on_date = pet_self.clean_date(item.get("date"))
         if on_date and on_date < date.today().isoformat():
             on_date = None  # nothing to follow up on: it already happened
+        if not text or any(on_date == k_on_date and _same(words, k_words)
+                           for k_words, k_on_date in known):
+            continue
+        known.append((words, on_date))
+        importance = item.get("importance")
+        importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         conn.execute(
             "INSERT INTO pet_memories (person_id, source, text, importance, on_date) VALUES (?, ?, ?, ?, ?)",
             (person_id, source, text, importance, on_date),
@@ -359,12 +366,12 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     days = pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     if days:
         lines.append("Your recent days:")
-        lines += [f"- {d['created_at'][:10]}: {d['text']}" for d in days]
+        lines += [f"- {_local_day(d['created_at'])}: {d['text']}" for d in days]
     memories = pet_self.hazy(recall(conn, person_id, about))
     if memories:
         lines.append("What you remember:")
         lines += [
-            f"- {m['text']} ({m['created_at'][:10]}{', from ' + m['source'] if m['source'] else ''})"
+            f"- {m['text']} ({_local_day(m['created_at'])}{', from ' + m['source'] if m['source'] else ''})"
             for m in memories
         ]
         if any(m["text"].endswith("(not quite sure)") for m in memories):
@@ -556,7 +563,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         (person_id,),
     ).fetchall()
     listed = "\n".join(
-        f"{m['id']}: {m['text']} ({m['created_at'][:10]}, importance {m['importance']})"
+        f"{m['id']}: {m['text']} ({_local_day(m['created_at'])}, importance {m['importance']})"
         for m in memories
     )
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}" for m in _recent_chat(conn, person_id))
@@ -620,7 +627,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
 
 def _days(conn: sqlite3.Connection, person_id: str) -> str:
     return "\n".join(
-        f"- {d['created_at'][:10]}: {d['text']}"
+        f"- {_local_day(d['created_at'])}: {d['text']}"
         for d in pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     )
 
@@ -637,7 +644,7 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}"
                      for m in _recent_chat(conn, person_id, limit=INVENT_CHAT_LINES))
     hobbies = pet_hobbies.hobbies(conn, person_id)
-    wishes = pet_wishes.known_wishes(conn)
+    wishes = pet_wishes.prompt_wishes(conn)
     ask = [
         f"It is {today}, you are asleep and dreaming about what you would like to do.",
         f"Latest chats:\n{chat or 'none'}",

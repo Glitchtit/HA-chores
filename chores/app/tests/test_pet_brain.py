@@ -2,7 +2,9 @@
 
 import asyncio
 import json
-from datetime import datetime
+import os
+import time
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -218,6 +220,16 @@ def test_same_fact_in_other_words_is_stored_once(ai, tmp_db):
     assert len(_memories(tmp_db)) == 2
 
 
+def test_two_appointments_on_different_days_are_both_remembered(ai, tmp_db):
+    d1 = date.today() + timedelta(days=2)
+    d2 = d1 + timedelta(days=7)
+    for d in (d1, d2):
+        pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d}.",
+                                            "importance": 4, "date": d.isoformat()}])
+    days = [r[0] for r in tmp_db.execute("SELECT on_date FROM pet_memories ORDER BY id")]
+    assert days == [d1.isoformat(), d2.isoformat()]
+
+
 def test_recall_prefers_the_topic(ai, tmp_db, monkeypatch):
     monkeypatch.setattr(pet_brain, "MEMORIES_IN_PROMPT", 1)
     pet_brain.remember(tmp_db, ALICE, [{"text": "Alice likes snow.", "importance": 4},
@@ -359,3 +371,42 @@ def test_old_lines_are_sorted_into_conversations(ai, tmp_db):
     _migrate(tmp_db)
     got = tmp_db.execute("SELECT text, with_person FROM pet_messages ORDER BY id").fetchall()
     assert [tuple(r) for r in got] == [("hi", BOB), ("hi Bob", BOB), ("miss you", ALICE)]
+
+
+# ── Local-time dates ──────────────────────────────────────────────────────────
+
+def _ahead_of_utc(monkeypatch):
+    """Set the process time zone to UTC-3 (POSIX: 3 h ahead of UTC)."""
+    old_tz = os.environ.get("TZ")
+    monkeypatch.setenv("TZ", "UTC-3")
+    time.tzset()
+
+    def restore():
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
+    return restore
+
+
+def test_local_day_uses_the_process_time_zone(ai, tmp_db, monkeypatch):
+    restore = _ahead_of_utc(monkeypatch)
+    try:
+        assert pet_brain._local_day("2026-12-20 22:30:00") == "2026-12-21"
+    finally:
+        restore()
+
+
+def test_situation_dates_memories_in_local_time(ai, tmp_db, monkeypatch):
+    restore = _ahead_of_utc(monkeypatch)
+    try:
+        tmp_db.execute(
+            """INSERT INTO pet_memories (person_id, text, created_at)
+               VALUES (?, 'went to the dentist', '2026-12-20 22:30:00')""",
+            (ALICE,))
+        tmp_db.commit()
+        text = asyncio.run(pet_brain._situation(tmp_db, ALICE))
+        assert "went to the dentist (2026-12-21" in text
+    finally:
+        restore()

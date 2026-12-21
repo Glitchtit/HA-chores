@@ -100,7 +100,7 @@ def test_due_after_24_hours(tmp_db):
 def test_sync_shipped(tmp_db, tmp_path):
     _people(tmp_db)
     wish = pw.add_wish(tmp_db, ALICE, "draw on the window", True, None)
-    _set(tmp_db, wish, status="'filed'")
+    _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
     shipped.write_text(json.dumps({"shipped": [wish, 99]}))
     pw.sync_shipped(tmp_db, shipped)
@@ -119,6 +119,27 @@ def test_expire_after_14_days(tmp_db):
     pw.expire(tmp_db)
     assert _status(tmp_db, wish) == "open" and _status(tmp_db, young) == "filed"
     assert tmp_db.execute("SELECT count FROM pet_wishes WHERE id = ?", (wish,)).fetchone()[0] == 2
+
+
+def test_prompt_wishes_keeps_open_and_only_newest_settled(tmp_db):
+    _people(tmp_db)
+    dreams = [pw.add_wish(tmp_db, ALICE, f"wish {i}", False, None) for i in range(15)]
+    _set(tmp_db, dreams[-1], status="'shipped'")  # newest dream came true
+    _set(tmp_db, dreams[0], status="'dropped'")   # oldest was stopped
+    opens = [pw.add_wish(tmp_db, ALICE, f"build {i}", True, None) for i in range(3)]
+    ids = [w["id"] for w in pw.prompt_wishes(tmp_db)]
+    assert all(wish in ids for wish in opens)          # every wish still on its way
+    settled = [i for i in ids if i not in opens]
+    assert len(settled) == 10 and settled == dreams[5:]  # the newest dreams, none older
+    assert dreams[0] not in ids                        # a stopped wish is not listed
+    assert ids == sorted(ids)
+
+
+def test_prompt_wishes_caps_the_total(tmp_db):
+    _people(tmp_db)
+    wishes = [pw.add_wish(tmp_db, ALICE, f"build {i}", True, None) for i in range(40)]
+    ids = [w["id"] for w in pw.prompt_wishes(tmp_db)]
+    assert len(ids) == pw.WISHES_IN_PROMPT and ids == wishes[-pw.WISHES_IN_PROMPT:]
 
 
 def test_wishes_of(tmp_db):
@@ -231,7 +252,7 @@ def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkey
     _set(tmp_db, wish, count=2)
     asyncio.run(pet_brain.tick(NIGHT))
     assert _status(tmp_db, wish) == "ready" and github.sent == []
-    _set(tmp_db, wish, status="'filed'")
+    _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
     shipped.write_text(json.dumps({"shipped": [wish]}))
     monkeypatch.setattr(pw, "SHIPPED_PATH", str(shipped))
@@ -301,8 +322,45 @@ def test_a_removed_person_does_not_break_wishes(tmp_db, tmp_path):
     tmp_db.execute("DELETE FROM persons WHERE entity_id = ?", (BOB,))
     tmp_db.commit()
     assert pw.make_ready(tmp_db) == wish
-    _set(tmp_db, wish, status="'filed'")
+    _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
     shipped.write_text(json.dumps({"shipped": [wish]}))
     pw.sync_shipped(tmp_db, shipped)
     assert _status(tmp_db, wish) == "shipped"
+
+
+def test_wish_shipped_after_it_expired_still_comes_true(tmp_db, tmp_path):
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "paint the window", True, None)
+    _set(tmp_db, wish, status="'filed'", issue_number="7", filed_at="datetime('now', '-15 days')")
+    pw.expire(tmp_db)  # the update did not reach the house within FILED_DAYS
+    assert _status(tmp_db, wish) == "open"
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped": [wish]}))
+    pw.sync_shipped(tmp_db, str(shipped))
+    assert _status(tmp_db, wish) == "shipped"
+
+
+def test_a_wish_never_filed_does_not_come_true_from_shipped(tmp_db, tmp_path):
+    # The shipped list is the repo's; another house's open wish can carry the same id.
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "paint the window", True, None)
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped": [wish]}))
+    pw.sync_shipped(tmp_db, str(shipped))
+    assert _status(tmp_db, wish) == "open"
+    assert [j for j in _journal(tmp_db) if j[1] == "✨"] == []
+
+
+def test_wish_ready_again_after_expiry_reuses_its_issue(github, tmp_db):
+    wish = _due_wish(tmp_db)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert len(github.sent) == 1
+    _set(tmp_db, wish, filed_at="datetime('now', '-15 days')")
+    pw.expire(tmp_db)
+    _set(tmp_db, wish, status="'ready'", ready_at="datetime('now', '-25 hours')")
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert len(github.sent) == 1
+    row = tmp_db.execute("SELECT status, issue_number, filed_at > datetime('now', '-1 hour') "
+                         "FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
+    assert tuple(row) == ("filed", 42, 1)

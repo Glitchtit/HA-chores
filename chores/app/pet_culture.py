@@ -29,11 +29,11 @@ def coin(conn: sqlite3.Connection, a: str, b: str, raw, names: dict) -> bool:
         return False
     about = place = moves = hour = None
     if kind == "nickname":
-        row = conn.execute("SELECT name FROM persons WHERE name = ? COLLATE NOCASE",
-                           (str(raw.get("about") or ""),)).fetchone()
-        if not row:
+        wanted = str(raw.get("about") or "").casefold()
+        about = next((r["name"] for r in conn.execute("SELECT name FROM persons")
+                      if r["name"].casefold() == wanted), None)
+        if about is None:
             return False
-        about = row["name"]
     if kind == "ritual":
         place, moves, hour = raw.get("place"), raw.get("moves"), raw.get("hour")
         if (place not in pet_hobbies.PLACES or not isinstance(moves, list)
