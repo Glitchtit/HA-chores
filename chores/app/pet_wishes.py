@@ -159,13 +159,13 @@ def due(conn: sqlite3.Connection) -> list[dict]:
 
 
 def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
-    """Wishes whose code shipped come true."""
+    """Wishes whose code shipped come true, even if they expired while the update was on its way."""
     try:
         with open(path) as f:
             shipped = {int(i) for i in json.load(f).get("shipped", [])}
     except (OSError, ValueError, TypeError):
         return
-    for row in conn.execute("SELECT * FROM pet_wishes WHERE status = 'filed'").fetchall():
+    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped')").fetchall():
         if row["id"] in shipped:
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
             _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
@@ -195,7 +195,13 @@ def wishes_of(conn: sqlite3.Connection, person_id: str) -> list[dict]:
 
 async def file_wish(conn: sqlite3.Connection, wish: dict, token: str) -> bool:
     """Send a due wish to the code agent as a GitHub issue. False when GitHub
-    refused or was unreachable; the wish stays ready and is tried again."""
+    refused or was unreachable; the wish stays ready and is tried again.
+    A wish that expired and got ready again keeps its first issue: no second one."""
+    if wish.get("issue_number"):
+        conn.execute("UPDATE pet_wishes SET status = 'filed', filed_at = CURRENT_TIMESTAMP WHERE id = ?",
+                     (wish["id"],))
+        conn.commit()
+        return True
     title = wish["text"] if len(wish["text"]) <= 70 else wish["text"][:67].rstrip() + "..."
     try:
         async with httpx.AsyncClient(timeout=20) as client:

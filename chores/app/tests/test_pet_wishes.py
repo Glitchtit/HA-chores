@@ -306,3 +306,29 @@ def test_a_removed_person_does_not_break_wishes(tmp_db, tmp_path):
     shipped.write_text(json.dumps({"shipped": [wish]}))
     pw.sync_shipped(tmp_db, shipped)
     assert _status(tmp_db, wish) == "shipped"
+
+
+def test_wish_shipped_after_it_expired_still_comes_true(tmp_db, tmp_path):
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "paint the window", True, None)
+    _set(tmp_db, wish, status="'filed'", filed_at="datetime('now', '-15 days')")
+    pw.expire(tmp_db)  # the update did not reach the house within FILED_DAYS
+    assert _status(tmp_db, wish) == "open"
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped": [wish]}))
+    pw.sync_shipped(tmp_db, str(shipped))
+    assert _status(tmp_db, wish) == "shipped"
+
+
+def test_wish_ready_again_after_expiry_reuses_its_issue(github, tmp_db):
+    wish = _due_wish(tmp_db)
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert len(github.sent) == 1
+    _set(tmp_db, wish, filed_at="datetime('now', '-15 days')")
+    pw.expire(tmp_db)
+    _set(tmp_db, wish, status="'ready'", ready_at="datetime('now', '-25 hours')")
+    asyncio.run(pet_brain.tick(NIGHT))
+    assert len(github.sent) == 1
+    row = tmp_db.execute("SELECT status, issue_number, filed_at > datetime('now', '-1 hour') "
+                         "FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
+    assert tuple(row) == ("filed", 42, 1)
