@@ -25,6 +25,8 @@ MIN_PRESSURE = 2
 READY_EVERY_DAYS = 7
 VETO_HOURS = 24
 FILED_DAYS = 14
+WISHES_IN_PROMPT = 30   # the nightly prompt lists at most this many wishes
+SETTLED_IN_PROMPT = 10  # of which at most this many dreams and come-true ones
 SHIPPED_PATH = os.path.join(os.path.dirname(__file__), "pet_growth_shipped.json")
 _LINK = re.compile(r"(https?://|www\.)\S*", re.IGNORECASE)
 REPO = "Glitchtit/HA-chores"
@@ -116,6 +118,15 @@ def known_wishes(conn: sqlite3.Connection) -> list[dict]:
     """Every wish a new one could be the same as: still wished, on its way, or come true."""
     return [_wish(r) for r in conn.execute(
         "SELECT * FROM pet_wishes WHERE status != 'dropped' ORDER BY id")]
+
+
+def prompt_wishes(conn: sqlite3.Connection) -> list[dict]:
+    """The wishes a new one is compared with at night: every one still on its way,
+    and only the newest dreams and come-true ones, so the prompt stays small."""
+    wishes = known_wishes(conn)
+    settled = [w for w in wishes if w["status"] in ("dream", "shipped")][-SETTLED_IN_PROMPT:]
+    keep = {w["id"] for w in settled} | {w["id"] for w in wishes if w["status"] not in ("dream", "shipped")}
+    return [w for w in wishes if w["id"] in keep][-WISHES_IN_PROMPT:]
 
 
 def _journal_all(conn: sqlite3.Connection, pets: list[str], text: str, emoji: str) -> None:

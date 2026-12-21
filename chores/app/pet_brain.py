@@ -638,7 +638,7 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
     chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}"
                      for m in _recent_chat(conn, person_id, limit=INVENT_CHAT_LINES))
     hobbies = pet_hobbies.hobbies(conn, person_id)
-    wishes = pet_wishes.known_wishes(conn)
+    wishes = pet_wishes.prompt_wishes(conn)
     ask = [
         f"It is {today}, you are asleep and dreaming about what you would like to do.",
         f"Latest chats:\n{chat or 'none'}",

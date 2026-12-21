@@ -121,6 +121,27 @@ def test_expire_after_14_days(tmp_db):
     assert tmp_db.execute("SELECT count FROM pet_wishes WHERE id = ?", (wish,)).fetchone()[0] == 2
 
 
+def test_prompt_wishes_keeps_open_and_only_newest_settled(tmp_db):
+    _people(tmp_db)
+    dreams = [pw.add_wish(tmp_db, ALICE, f"wish {i}", False, None) for i in range(15)]
+    _set(tmp_db, dreams[-1], status="'shipped'")  # newest dream came true
+    _set(tmp_db, dreams[0], status="'dropped'")   # oldest was stopped
+    opens = [pw.add_wish(tmp_db, ALICE, f"build {i}", True, None) for i in range(3)]
+    ids = [w["id"] for w in pw.prompt_wishes(tmp_db)]
+    assert all(wish in ids for wish in opens)          # every wish still on its way
+    settled = [i for i in ids if i not in opens]
+    assert len(settled) == 10 and settled == dreams[5:]  # the newest dreams, none older
+    assert dreams[0] not in ids                        # a stopped wish is not listed
+    assert ids == sorted(ids)
+
+
+def test_prompt_wishes_caps_the_total(tmp_db):
+    _people(tmp_db)
+    wishes = [pw.add_wish(tmp_db, ALICE, f"build {i}", True, None) for i in range(40)]
+    ids = [w["id"] for w in pw.prompt_wishes(tmp_db)]
+    assert len(ids) == pw.WISHES_IN_PROMPT and ids == wishes[-pw.WISHES_IN_PROMPT:]
+
+
 def test_wishes_of(tmp_db):
     _people(tmp_db)
     kept = pw.add_wish(tmp_db, ALICE, "draw", True, None)

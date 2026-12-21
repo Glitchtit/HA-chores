@@ -153,6 +153,18 @@ def test_situation_lists_hobbies_and_wishes(ai, tmp_db):
     assert "You wish: draw on the window." in ai.prompt
 
 
+def test_invent_prompt_does_not_grow_with_every_wish_ever_made(ai, tmp_db):
+    _grown(tmp_db, ALICE)
+    for i in range(300):
+        pw.add_wish(tmp_db, ALICE, f"I wish I could wear outfit {i} with shiny boots and splash",
+                    False, None)
+    ai.answer = {"kind": "nothing"}
+    asyncio.run(pet_brain.invent(tmp_db, ALICE, TODAY))
+    [invent_call] = _invents(ai)  # the wish list is only in the prompt when wishing is on
+    assert "wish" in invent_call["response_format"]["json_schema"]["schema"]["properties"]["kind"]["enum"]
+    assert len(invent_call["messages"][1]["content"]) < 8000
+
+
 def test_invent_can_match_a_wish_already_sent(ai, tmp_db):
     _grown(tmp_db, ALICE)
     wish = pw.add_wish(tmp_db, BOB, "draw on the window", True, None)
