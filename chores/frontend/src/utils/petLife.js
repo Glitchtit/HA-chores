@@ -450,18 +450,19 @@ export function step(life, pets, spots, {
   // A ritual two pets keep: at its hour, once a day, they do it together
   const today = new Date(now).toDateString();
   for (const r of rituals) {
-    const key = `${r.id}:${today}`;
     if (still || Math.floor(hour) !== r.hour || !byId[r.a] || !byId[r.b]) continue;
-    if ([r.a, r.b].some(id => next[id].ritualKey === key || !social(byId[id]) || !free(id) || next[id].settling)) continue;
+    if ([r.a, r.b].some(id => next[id].rituals?.[r.id] === today || !social(byId[id]) || !free(id)
+        || next[id].settling)) continue;
+    const done = (id) => ({ rituals: { ...next[id].rituals, [r.id]: today } });
     const place = places.find(p => p.key === r.place);
     const queue = r.moves.map((action, i) => ({ action, ...(i === 0 ? { emote: '🤝' } : {}),
       ...(place ? { facesLeft: place.facesLeft } : {}) }));
-    if (place) walk(r.a, place, 'waddle', { queue, ritualKey: key });
-    else { change(r.a, { ritualKey: key }); begin(r.a, queue[0], queue.slice(1)); }
+    if (place) walk(r.a, place, 'waddle', { queue, ...done(r.a) });
+    else { change(r.a, done(r.a)); begin(r.a, queue[0], queue.slice(1)); }
     const there = posOf(r.a);
     const side = posOf(r.b).left < there.left ? -1 : 1;
     walk(r.b, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'waddle',
-      { queue: queue.map(q => ({ ...q, facesLeft: side > 0 })), ritualKey: key });
+      { queue: queue.map(q => ({ ...q, facesLeft: side > 0 })), ...done(r.b) });
   }
 
   for (const pet of pets) {

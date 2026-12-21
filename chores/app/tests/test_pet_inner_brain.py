@@ -160,3 +160,14 @@ def test_a_date_in_the_past_is_not_kept(ai, tmp_db):
     pet_brain.remember(tmp_db, ALICE, [{"text": "Alice skied last week.", "importance": 3, "date": "2020-01-01"},
                                        {"text": "Alice flies to Oulu.", "importance": 3, "date": "2099-01-01"}])
     assert [r[0] for r in tmp_db.execute("SELECT on_date FROM pet_memories ORDER BY id")] == [None, "2099-01-01"]
+
+
+def test_a_follow_up_stays_due_until_it_is_said(ai, tmp_db, monkeypatch):
+    _grown(tmp_db, ALICE)
+    monkeypatch.setattr(pet_brain.random, "random", lambda: 0.99)
+    tmp_db.execute("INSERT INTO pet_memories (person_id, text, on_date) VALUES (?, ?, ?)",
+                   (ALICE, "Alice has the dentist today.", TODAY))
+    tmp_db.commit()
+    ai.answer = {"thought": "Hm.", "message": ""}
+    asyncio.run(pet_brain.think(tmp_db, ALICE, datetime(2026, 12, 20, 10, 0)))
+    assert tmp_db.execute("SELECT followed_up FROM pet_memories").fetchone()[0] == 0

@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 import pet_feelings
 import pet_world
 
+FOLLOW_FROM_HOUR = 10       # when pet_brain.MESSAGE_HOURS start: said on the phone
 LUCK_BEFORE_HOUR = 15
 ASK_FROM_HOUR = 17
 PROJECT_CHARS = 80
@@ -39,6 +40,8 @@ def clean_date(value) -> str | None:
 
 def followups(conn: sqlite3.Connection, person_id: str, now: datetime) -> list[tuple]:
     """Memories whose day it is: (memory, 'luck' | 'how')."""
+    if now.hour < FOLLOW_FROM_HOUR:
+        return []
     today = now.date().isoformat()
     yesterday = (now.date() - timedelta(days=1)).isoformat()
     due = []
@@ -74,8 +77,9 @@ def start_project(conn: sqlite3.Connection, person_id: str, raw: dict, today: st
 
     def bounded(value, low, high):
         return min(high, max(low, value)) if isinstance(value, int) else low
-    steps = bounded(raw.get("steps"), 2, MAX_STEPS)
-    due = (date.fromisoformat(today) + timedelta(days=bounded(raw.get("days"), 1, MAX_DAYS))).isoformat()
+    days = bounded(raw.get("days"), 1, MAX_DAYS)
+    steps = min(bounded(raw.get("steps"), 2, MAX_STEPS), days + 1)  # one step a night at most
+    due = (date.fromisoformat(today) + timedelta(days=days)).isoformat()
     emoji = pet_world.emoji(raw.get("emoji"), "🎯")
     conn.execute("INSERT INTO pet_projects (person_id, text, emoji, steps, due_on) VALUES (?, ?, ?, ?, ?)",
                  (person_id, text, emoji, steps, due))
@@ -143,7 +147,7 @@ def change_beliefs(conn: sqlite3.Connection, person_id: str, changes) -> None:
     conn.execute("DELETE FROM pet_beliefs WHERE person_id = ? AND confidence <= 0", (person_id,))
     conn.execute(
         """DELETE FROM pet_beliefs WHERE person_id = ? AND id NOT IN (
-               SELECT id FROM pet_beliefs WHERE person_id = ? ORDER BY confidence DESC, id DESC LIMIT ?)""",
+               SELECT id FROM pet_beliefs WHERE person_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?)""",
         (person_id, person_id, MAX_BELIEFS))
     conn.commit()
 

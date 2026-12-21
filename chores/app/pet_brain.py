@@ -529,10 +529,11 @@ async def think(conn: sqlite3.Connection, person_id: str, now: datetime) -> None
         )
     conn.commit()
     remember(conn, person_id, answer.get("remember"))
-    for memory, kind in due:
-        pet_self.followed(conn, memory["id"], kind)
-
     message = _text(answer.get("message"), 300) if speak else ""
+    # Said on the phone, or in a thought when today's message is already sent
+    if message or not speak:
+        for memory, kind in due:
+            pet_self.followed(conn, memory["id"], kind)
     if message:
         conn.execute("INSERT INTO pet_messages (person_id, with_person, text) VALUES (?, ?, ?)",
                      (person_id, person_id, message))

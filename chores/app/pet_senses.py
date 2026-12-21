@@ -20,7 +20,8 @@ def read_house(states: list[dict]) -> dict:
     for s in states:
         entity, state = s.get("entity_id", ""), s.get("state")
         if entity.startswith("person."):
-            people[entity] = state == "home"
+            if state not in ("unknown", "unavailable"):  # a tracker that hiccups is not someone leaving
+                people[entity] = state == "home"
         elif entity.startswith("media_player.") and state == "playing":
             music = True
         elif entity.startswith("light.") and state in ("on", "off"):

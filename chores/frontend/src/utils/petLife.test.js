@@ -422,8 +422,10 @@ test('two pets keep their ritual together at its hour, once a day', () => {
   assert.deepEqual([life.b.action, life.b.at.key], ['walk', 'friend']);
   assert.equal(life.a.queue[0].emote, '🤝');
   // later the same day: not again
-  const later = { ...life, a: { ...life.a, action: null, until: 99_999, at: null }, b: { ...life.b, action: null, until: 99_999, at: null } };
-  assert.notEqual(step(later, [pet('a'), pet('b')], SPOTS, { now: 600_000, hour: 16.4, places: ROOM, rituals: [ritual] }).a.at?.key, 'window');
+  const done = (me) => ({ ...me, action: null, until: 99_999, at: null, queue: [] });
+  const later = { ...life, a: done(life.a), b: done(life.b) };
+  const again = step(later, [pet('a'), pet('b')], SPOTS, { now: 600_000, hour: 16.4, places: ROOM, rituals: [ritual], rng: seeded(2) });
+  assert.notEqual(again.a.queue?.[0]?.emote, '🤝');
   // not at another hour
   assert.equal(step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 10, places: ROOM, rituals: [ritual] }).a.at, null);
 });
@@ -433,4 +435,16 @@ test('a pet\'s favourite place shifts from week to week', () => {
   const favourites = new Set([0, 1, 2, 3, 4, 5].map(w => personality('a', w * WEEK).favorite));
   assert.ok(favourites.size >= 3);
   assert.equal(personality('a', 0).favorite, personality('a', 1000).favorite);
+});
+
+test('two rituals at the same hour each happen once', () => {
+  const rituals = [
+    { id: 1, a: 'a', b: 'b', place: 'rug', moves: ['sit'], hour: 18, text: 'rest' },
+    { id: 2, a: 'a', b: 'b', place: 'bowl', moves: ['drink'], hour: 18, text: 'tea' },
+  ];
+  let started = 0;
+  live([pet('a'), pet('b')], { minutes: 50, hour: 18, places: ROOM, rituals }, (life, before) => {
+    if (life.a.queue?.[0]?.emote === '🤝' && before.a?.queue?.[0]?.emote !== '🤝') started += 1;
+  });
+  assert.equal(started, 2);
 });

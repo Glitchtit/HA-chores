@@ -87,3 +87,10 @@ def test_situation_in_words(tmp_db):
     assert "Bob has been away for more than a day." in lines
     assert "Music is playing in the house." in lines
     assert "All the lights are off." in lines
+
+
+def test_unknown_or_unavailable_trackers_are_not_leaving():
+    house = ps.read_house([{"entity_id": "person.alice", "state": "unavailable"},
+                           {"entity_id": "person.bob", "state": "unknown"},
+                           {"entity_id": "person.carol", "state": "home"}])
+    assert house["people"] == {"person.carol": True}

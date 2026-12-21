@@ -8,7 +8,7 @@ import pet_world
 from tests.test_pets import _seed_person
 
 ALICE, BOB = "person.alice", "person.bob"
-MORNING = datetime(2026, 12, 22, 9, 0)
+MORNING = datetime(2026, 12, 22, 10, 30)
 EVENING = datetime(2026, 12, 22, 18, 0)
 
 
@@ -72,7 +72,7 @@ def test_start_project_checks_its_input(tmp_db):
                             "2026-12-22")
     project = me.project(tmp_db, ALICE)
     assert (len(project["text"]), project["emoji"], project["steps"], project["due_on"]) == \
-        (me.PROJECT_CHARS, "🎯", me.MAX_STEPS, "2026-12-23")
+        (me.PROJECT_CHARS, "🎯", 2, "2026-12-23")  # 1 day: at most 2 steps
 
 
 def test_project_finishes(tmp_db):
@@ -148,3 +148,32 @@ def test_hazy_memories():
     assert [m["text"] for m in kept] == ["Alice's birthday is in May. (not quite sure)", "Alice is painting."]
     kept = me.hazy([old_minor, old_major, fresh], rng=lambda: 0.9)
     assert [m["text"] for m in kept] == ["Alice likes kiwis.", "Alice's birthday is in May.", "Alice is painting."]
+
+
+def test_a_project_gets_days_enough_for_its_steps(tmp_db):
+    _seed_person(tmp_db)
+    me.start_project(tmp_db, ALICE, {"text": "big plan", "steps": 7, "days": 1}, "2026-12-22")
+    project = me.project(tmp_db, ALICE)
+    assert project["steps"] <= (date_of(project["due_on"]) - date_of("2026-12-22")).days + 1
+
+
+def date_of(text):
+    from datetime import date
+    return date.fromisoformat(text)
+
+
+def test_new_beliefs_are_kept_even_when_old_ones_are_strong(tmp_db):
+    _seed_person(tmp_db)
+    me.change_beliefs(tmp_db, ALICE, [{"change": "new", "about": "me", "belief": f"Thing {n}."} for n in range(12)])
+    tmp_db.execute("UPDATE pet_beliefs SET confidence = 4, updated_at = datetime('now', '-1 day')")
+    me.change_beliefs(tmp_db, ALICE, [{"change": "new", "about": "me", "belief": "Snow is soft."}])
+    texts = [b["text"] for b in me.beliefs(tmp_db, ALICE)]
+    assert "Snow is soft." in texts and len(texts) == me.MAX_BELIEFS
+
+
+def test_luck_waits_for_message_hours(tmp_db):
+    _seed_person(tmp_db)
+    _memory(tmp_db, "Alice has the dentist.", "2026-12-22")
+    assert me.followups(tmp_db, ALICE, datetime(2026, 12, 22, 8, 0)) == []
+    _memory(tmp_db, "Alice had an exam.", "2026-12-21", followed=1)
+    assert me.followups(tmp_db, ALICE, datetime(2026, 12, 22, 8, 0)) == []
