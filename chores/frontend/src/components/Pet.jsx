@@ -4,6 +4,7 @@ import { placeBubble } from '../utils/bubble';
 import { hatBox } from '../utils/hats';
 import {
   actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
+  remembrance,
 } from '../utils/petLife';
 import PetChat from './PetChat';
 import PetShop from './PetShop';
@@ -625,6 +626,11 @@ function ThoughtBubble({ sceneRef, thinkers }) {
 /* ── The pets in the house ────────────────────────────────────────────────── */
 
 const ARRIVAL_MS = 10 * 60_000;
+// arrivals greeted and rituals kept, so a reload doesn't play them again
+const REMEMBER_KEY = 'chores.pets.remembered';
+const readRemembered = () => {
+  try { return JSON.parse(localStorage.getItem(REMEMBER_KEY)) || {}; } catch { return {}; }
+};
 // When the pet's person came home in the last few minutes (pet_senses.py), else null
 const arrivedAt = (mind) => {
   if (!mind?.owner_home || !mind.owner_since) return null;
@@ -638,7 +644,11 @@ function LivingPets({
   sceneRef, pets, spots, places, messes, meeting, house, rituals, myId, celebratingId, pettedId, pettedKey, petName,
   onPetClick, onHobby,
 }) {
-  const [life, setLife] = useState({});
+  const [life, setLife] = useState(readRemembered);
+  const kept = JSON.stringify(remembrance(life));
+  useEffect(() => {
+    try { localStorage.setItem(REMEMBER_KEY, kept); } catch { /* private mode: replays after a reload */ }
+  }, [kept]);
   const residents = pets.map(pet => ({
     id: pet.person_id,
     stage: pet.stage,

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  actionAnimation, isMirrored, landmarks, personality, positionOf, shadowAnimation, standingPlace, step,
+  actionAnimation, isMirrored, landmarks, personality, positionOf, remembrance, shadowAnimation, standingPlace, step,
 } from './petLife.js';
 
 const SPOTS = [{ left: 10, top: 80 }, { left: 25, top: 75 }, { left: 60, top: 80 }, { left: 85, top: 70 }];
@@ -447,4 +447,32 @@ test('two rituals at the same hour each happen once', () => {
     if (life.a.queue?.[0]?.emote === '🤝' && before.a?.queue?.[0]?.emote !== '🤝') started += 1;
   });
   assert.equal(started, 2);
+});
+
+test('two people coming home at once are greeted at different spots', () => {
+  const life = step({}, [{ ...pet('a'), arrivedAt: 5 }, { ...pet('b'), arrivedAt: 6 }], SPOTS, { now: 0, hour: 12 });
+  assert.equal(life.a.at.key, 'door');
+  assert.notEqual(life.a.at.left, life.b.at.left);
+});
+
+test('a reload remembers what was already greeted and kept', () => {
+  const ritual = { id: 3, a: 'a', b: 'b', place: 'window', moves: ['sit'], hour: 16, text: 'snow' };
+  const today = new Date(0).toDateString();
+  const remembered = { a: { greetedKey: 5, rituals: { 3: today } }, b: { rituals: { 3: today } } };
+  const life = step(remembered, [{ ...pet('a'), arrivedAt: 5 }, pet('b')], SPOTS,
+    { now: 0, hour: 16.2, places: ROOM, rituals: [ritual] });
+  assert.notEqual(life.a.action, 'walk');
+  assert.equal(typeof life.a.spot, 'number');
+  assert.deepEqual(remembrance(life), remembered);
+});
+
+test('a ritual at a taken place happens where the pet stands, and the two face the same way at a place', () => {
+  const ritual = { id: 3, a: 'a', b: 'b', place: 'window', moves: ['sit'], hour: 16, text: 'snow' };
+  const window = ROOM.find(p => p.key === 'window');
+  const busy = { c: { spot: 0, at: { left: window.left, top: window.top, key: 'window' }, action: 'watch', until: 99_999, queue: [] } };
+  const taken = step(busy, [pet('a'), pet('b'), pet('c')], SPOTS, { now: 0, hour: 16.2, places: ROOM, rituals: [ritual] });
+  assert.notEqual(taken.a.at?.key, 'window');
+  assert.equal(taken.a.rituals[3], new Date(0).toDateString());
+  const free = step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 16.2, places: ROOM, rituals: [ritual] });
+  assert.deepEqual(free.b.queue.map(q => q.facesLeft), [window.facesLeft]);
 });

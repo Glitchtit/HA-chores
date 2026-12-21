@@ -103,6 +103,7 @@ export function standingPlace({ left, top }) {
 /* Each pet is a little different, and always the same: the traits come from
  * its id. */
 const WEEK_MS = 7 * 24 * 3600_000;
+const DOOR = [50, 62, 38, 74, 26]; // where pets wait for their people, side by side
 
 export function personality(id, now = 0) {
   let h = 2166136261; // FNV-1a
@@ -168,6 +169,12 @@ export const tripMs = ({ action, gait, steps }) => (action === 'walk' ? steps * 
 /* Where a pet stands: a place it went to, or its spot. */
 export const positionOf = (me, spots) => me.at || spots[me.spot % spots.length];
 
+/* What has to outlive a page reload: the arrivals greeted and the rituals kept. */
+export function remembrance(life) {
+  return Object.fromEntries(Object.entries(life).map(([id, me]) => [id, Object.fromEntries(
+    [['greetedKey', me.greetedKey], ['rituals', me.rituals]].filter(([, v]) => v !== undefined))]));
+}
+
 
 /* The next moment in the pets' life. Returns `life` itself when nothing changed.
  *
@@ -205,9 +212,11 @@ export function step(life, pets, spots, {
 
   const next = {};
   pets.forEach((pet, i) => {
-    next[pet.id] = life[pet.id] || {
+    // a pet seen before, or a fresh one; remembrance() is all a reload keeps
+    const known = life[pet.id];
+    next[pet.id] = known?.until !== undefined ? known : {
       spot: i, at: null, facesLeft: i % 2 === 1, action: null, queue: [], asleep: false,
-      awakeUntil: 0, until: rest(pet, false),
+      awakeUntil: 0, until: rest(pet, false), ...known,
     };
   });
   const byId = Object.fromEntries(pets.map(p => [p.id, p]));
@@ -437,11 +446,12 @@ export function step(life, pets, spots, {
   }
 
   // Someone came home: their pet hurries to the front to greet them
+  let greeters = 0;
   for (const pet of pets) {
     const id = pet.id;
     if (still || !pet.arrivedAt || next[id].greetedKey === pet.arrivedAt || !social(pet)
         || !free(id) || next[id].settling) continue;
-    walk(id, { left: 50, top: 95, key: 'door' }, 'hop', {
+    walk(id, { left: DOOR[greeters++ % DOOR.length], top: 95, key: 'door' }, 'hop', {
       greetedKey: pet.arrivedAt, ...say('❗'),
       queue: [{ action: 'hop', emote: '💕', facesLeft: false }, { action: 'dance', emote: '💕' }],
     });
@@ -454,7 +464,9 @@ export function step(life, pets, spots, {
     if ([r.a, r.b].some(id => next[id].rituals?.[r.id] === today || !social(byId[id]) || !free(id)
         || next[id].settling)) continue;
     const done = (id) => ({ rituals: { ...next[id].rituals, [r.id]: today } });
-    const place = places.find(p => p.key === r.place);
+    // someone else at the place: right where the pet stands
+    const place = places.find(p => p.key === r.place && pets.every(o => o.id === r.a || o.id === r.b
+      || (next[o.id].at?.key !== p.key && distance(posOf(o.id), p) > 6)));
     const queue = r.moves.map((action, i) => ({ action, ...(i === 0 ? { emote: '🤝' } : {}),
       ...(place ? { facesLeft: place.facesLeft } : {}) }));
     if (place) walk(r.a, place, 'waddle', { queue, ...done(r.a) });
@@ -462,7 +474,8 @@ export function step(life, pets, spots, {
     const there = posOf(r.a);
     const side = posOf(r.b).left < there.left ? -1 : 1;
     walk(r.b, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'waddle',
-      { queue: queue.map(q => ({ ...q, facesLeft: side > 0 })), ...done(r.b) });
+      // side by side at a place, face to face anywhere else
+      { queue: queue.map(q => ({ ...q, facesLeft: place ? place.facesLeft : side > 0 })), ...done(r.b) });
   }
 
   for (const pet of pets) {
