@@ -176,7 +176,9 @@ def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
             shipped = {int(i) for i in json.load(f).get("shipped", [])}
     except (OSError, ValueError, TypeError):
         return
-    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped')").fetchall():
+    # Only wishes this house filed: another house's wish with the same id has not shipped.
+    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped') "
+                            "AND issue_number IS NOT NULL").fetchall():
         if row["id"] in shipped:
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
             _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
