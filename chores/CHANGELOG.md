@@ -1,3 +1,13 @@
+## 0.15.1
+
+- Pets only dance to music, not to the TV, and only when someone is home to play it
+- A phone tracker that drops out for a moment no longer looks like someone leaving and coming home
+- Someone who was already away when the pets started noticing is missed from then on
+- The house is checked with one small question to Home Assistant instead of reading every state each minute, and keeps being watched while the pets are thinking
+- Rituals are set for hours when every pet is awake. Two pets do a ritual side by side at its place, or where they stand when someone else is there
+- Two people coming home at once are greeted at different spots, and a page reload no longer replays a greeting or a ritual
+- Nicknames work whatever the case of the name, the "I was wrong" journal line reads properly, and feelings change by the time that really passed
+
 ## 0.15.0
 
 - Pets notice the real house. They see who is home through Home Assistant: a pet hurries to the front to greet its person coming home, and misses them when they are away for long. They dance when music plays and notice when the lights go out
