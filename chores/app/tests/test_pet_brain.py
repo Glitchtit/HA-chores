@@ -230,6 +230,38 @@ def test_two_appointments_on_different_days_are_both_remembered(ai, tmp_db):
     assert days == [d1.isoformat(), d2.isoformat()]
 
 
+def test_restating_a_dated_memory_without_date_is_not_stored_again(ai, tmp_db):
+    d = (date.today() + timedelta(days=2)).isoformat()
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment on Friday.",
+                                        "importance": 4, "date": d}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment on Friday.",
+                                        "importance": 4}])
+    rows = [tuple(r) for r in tmp_db.execute("SELECT text, on_date FROM pet_memories")]
+    assert len(rows) == 1
+
+
+def test_restating_a_past_dated_memory_is_not_stored_again(ai, tmp_db):
+    d = (date.today() + timedelta(days=1)).isoformat()
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment tomorrow.",
+                                        "importance": 4, "date": d}])
+    # two days later the pet says it again with the same (now past) date
+    tmp_db.execute("UPDATE pet_memories SET on_date = ?", ((date.today() - timedelta(days=1)).isoformat(),))
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment tomorrow.",
+                                        "importance": 4, "date": (date.today() - timedelta(days=1)).isoformat()}])
+    rows = [tuple(r) for r in tmp_db.execute("SELECT text, on_date FROM pet_memories")]
+    assert len(rows) == 1
+
+
+def test_a_date_given_later_is_added_to_the_memory(ai, tmp_db):
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment on Friday.",
+                                        "importance": 4}])
+    d = (date.today() + timedelta(days=2)).isoformat()
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice has a dentist appointment on Friday.",
+                                        "importance": 4, "date": d}])
+    rows = [tuple(r) for r in tmp_db.execute("SELECT on_date FROM pet_memories")]
+    assert len(rows) == 1 and rows[0][0] == d
+
+
 def test_recall_prefers_the_topic(ai, tmp_db, monkeypatch):
     monkeypatch.setattr(pet_brain, "MEMORIES_IN_PROMPT", 1)
     pet_brain.remember(tmp_db, ALICE, [{"text": "Alice likes snow.", "importance": 4},
