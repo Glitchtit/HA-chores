@@ -951,7 +951,18 @@ async def _grow_wishes(conn: sqlite3.Connection) -> None:
     # without a token nothing can leave the house, so nothing gets ready to
     if pet_hobbies.growth_mode() != "hobbies_and_wishes" or not token:
         return
-    pet_wishes.make_ready(conn)
+    ready = pet_wishes.make_ready(conn)
+    if ready:
+        wish = next(w for w in pet_wishes.known_wishes(conn) if w["id"] == ready)
+        here = [r[0] for r in conn.execute("SELECT entity_id FROM persons")]
+        wisher = next((p for p in wish["pets"] if p in here), None)
+        name = _names(conn, wisher)[0] if wisher else "A pet"
+        # anyone in the house may stop it, so everyone hears of it
+        for person_id in here:
+            await notify_pet_message(
+                person_id, name,
+                f"🌠 I made a wish: {wish['text']} It goes to GitHub in "
+                f"{pet_wishes.VETO_HOURS} h. Tap Don't send on my page to stop it.")
     for wish in pet_wishes.due(conn)[:1]:  # one a tick, even after a long outage
         await pet_wishes.file_wish(conn, wish, token)
 

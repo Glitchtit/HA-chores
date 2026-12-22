@@ -1,3 +1,7 @@
+## 0.15.4
+
+- When a pet wish is ready to go to GitHub, everyone in the house gets a phone notification, with the day left to tap Don't send on the pet page. It follows the pet messages notification setting
+
 ## 0.15.3
 
 - A pet told about two appointments on different days remembers both. Before, it kept only the first

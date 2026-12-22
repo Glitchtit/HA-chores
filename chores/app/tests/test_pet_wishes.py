@@ -185,6 +185,7 @@ def github(ai, tmp_db, tmp_path, monkeypatch):
     options.write_text(json.dumps({"ai_url": "http://ai.test/v1/", "github_token": "tok"}))
     monkeypatch.setenv("OPTIONS_PATH", str(options))
     fake = FakeGitHub()
+    fake.ai = ai
     # one transport for both fakes, routed by host (httpx is shared by every module)
     route = lambda request: (fake if request.url.host == "api.github.com" else ai).handle(request)  # noqa: E731
     real = httpx._client.AsyncClient
@@ -252,6 +253,8 @@ def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkey
     _set(tmp_db, wish, count=2)
     asyncio.run(pet_brain.tick(NIGHT))
     assert _status(tmp_db, wish) == "ready" and github.sent == []
+    told = {person for person, text in github.ai.notified if "I made a wish: draw" in text}
+    assert told == {ALICE, BOB}
     _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
     shipped.write_text(json.dumps({"shipped": [wish]}))
