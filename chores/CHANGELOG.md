@@ -1,3 +1,7 @@
+## 0.15.5
+
+- Pets no longer store the same memory twice when the AI gives its date one time and leaves it out the next. Appointments on different days are still remembered separately
+
 ## 0.15.4
 
 - When a pet wish is ready to go to GitHub, everyone in the house gets a phone notification, with the day left to tap Don't send on the pet page. It follows the pet messages notification setting

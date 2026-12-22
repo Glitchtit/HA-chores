@@ -205,13 +205,12 @@ def _same(a: set[str], b: set[str]) -> bool:
     return len(a & b) >= 0.7 * max(1, min(len(a), len(b)))
 
 
+def _days_in(text: str) -> set[str]:
+    return set(re.findall(r"\d{4}-\d{2}-\d{2}", text))
+
+
 def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") -> None:
     """Store what the AI wants to keep, then drop the least important overflow."""
-    known = [
-        (_words(r["text"]), r["on_date"]) for r in conn.execute(
-            "SELECT text, on_date FROM pet_memories WHERE person_id = ?", (person_id,)
-        )
-    ]
     for item in _list(items)[:3]:
         if not isinstance(item, dict):
             continue
@@ -220,10 +219,22 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         on_date = pet_self.clean_date(item.get("date"))
         if on_date and on_date < date.today().isoformat():
             on_date = None  # nothing to follow up on: it already happened
-        if not text or any(on_date == k_on_date and _same(words, k_words)
-                           for k_words, k_on_date in known):
+        if not text:
             continue
-        known.append((words, on_date))
+        # The AI often leaves the date out, so only a day the memory lacks makes it another fact.
+        repeated = None
+        for k in conn.execute("SELECT id, text, on_date FROM pet_memories WHERE person_id = ?",
+                              (person_id,)):
+            known_days = _days_in(k["text"]) | ({k["on_date"]} - {None})
+            if (_same(words, _words(k["text"])) and _days_in(text) <= known_days
+                    and (not on_date or not known_days or on_date in known_days)):
+                repeated = k
+                break
+        if repeated:
+            if on_date and not repeated["on_date"]:
+                conn.execute("UPDATE pet_memories SET on_date = ? WHERE id = ?",
+                             (on_date, repeated["id"]))
+            continue
         importance = item.get("importance")
         importance = min(5, max(1, importance)) if isinstance(importance, int) else 3
         conn.execute(

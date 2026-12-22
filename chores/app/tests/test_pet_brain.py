@@ -230,6 +230,27 @@ def test_two_appointments_on_different_days_are_both_remembered(ai, tmp_db):
     assert days == [d1.isoformat(), d2.isoformat()]
 
 
+@pytest.mark.parametrize("dates", [("DAY", None), (None, "DAY"), ("DAY", "2020-01-01")])
+@pytest.mark.parametrize("text", ["Alice and Bob will play a mystery game at the manor.",
+                                  "Alice and Bob will play a mystery game on DAY."])
+def test_same_fact_is_stored_once_when_the_ai_leaves_out_the_date(ai, tmp_db, text, dates):
+    day = (date.today() + timedelta(days=2)).isoformat()
+    for d in dates:
+        pet_brain.remember(tmp_db, ALICE, [{"text": text.replace("DAY", day), "importance": 5,
+                                            "date": d and d.replace("DAY", day)}])
+    # Stored once, and the day is kept for the follow-up whichever came first
+    assert [r[0] for r in tmp_db.execute("SELECT on_date FROM pet_memories")] == [day]
+
+
+def test_a_new_appointment_is_not_taken_for_a_past_or_undated_one(ai, tmp_db):
+    day = (date.today() + timedelta(days=2)).isoformat()
+    for text, d in (("Alice has a dentist appointment.", None),
+                    ("Alice had a dentist appointment on 2020-01-01.", "2020-01-01"),
+                    (f"Alice has a dentist appointment on {day}.", day)):
+        pet_brain.remember(tmp_db, ALICE, [{"text": text, "importance": 4, "date": d}])
+    assert len(_memories(tmp_db)) == 3
+
+
 def test_recall_prefers_the_topic(ai, tmp_db, monkeypatch):
     monkeypatch.setattr(pet_brain, "MEMORIES_IN_PROMPT", 1)
     pet_brain.remember(tmp_db, ALICE, [{"text": "Alice likes snow.", "importance": 4},
