@@ -3,7 +3,7 @@ beliefs, looking back, culture. The AI is faked, as in test_pet_brain.py."""
 
 import asyncio
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pet_brain
 import pet_culture as pc
@@ -53,12 +53,13 @@ def test_the_prompt_has_feelings_senses_project_beliefs_and_culture(ai, tmp_db):
 
 def test_remember_keeps_the_date(ai, tmp_db):
     _grown(tmp_db, ALICE)
+    dentist_day = (date.today() + timedelta(days=2)).isoformat()
     ai.answer = {"thought": "Hm.", "remember": [
-        {"text": "Alice has the dentist on 2026-12-22.", "importance": 3, "date": "2026-12-22"},
+        {"text": f"Alice has the dentist on {dentist_day}.", "importance": 3, "date": dentist_day},
         {"text": "Alice likes kiwis.", "importance": 2, "date": "someday"}]}
     asyncio.run(pet_brain.think(tmp_db, ALICE, NOON))
     rows = tmp_db.execute("SELECT text, on_date FROM pet_memories ORDER BY id").fetchall()
-    assert [tuple(r) for r in rows] == [("Alice has the dentist on 2026-12-22.", "2026-12-22"),
+    assert [tuple(r) for r in rows] == [(f"Alice has the dentist on {dentist_day}.", dentist_day),
                                         ("Alice likes kiwis.", None)]
 
 

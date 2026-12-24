@@ -431,3 +431,37 @@ def test_situation_dates_memories_in_local_time(ai, tmp_db, monkeypatch):
         assert "went to the dentist (2026-12-21" in text
     finally:
         restore()
+
+
+def _spoken(d):  # the prompt asks for "real dates", which the AI often writes in words
+    return f"{d.day} {d.strftime('%B')}"
+
+
+def _memory_rows(conn):
+    return [tuple(r) for r in conn.execute("SELECT text, on_date FROM pet_memories ORDER BY id")]
+
+
+def test_second_appointment_without_date_field_is_not_dropped(ai, tmp_db):
+    d1, d2 = date.today() + timedelta(days=3), date.today() + timedelta(days=10)
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {_spoken(d1)}.",
+                                        "importance": 4, "date": d1.isoformat()}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {_spoken(d2)}.",
+                                        "importance": 4, "date": None}])
+    assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)
+
+
+def test_undated_memory_does_not_take_another_appointments_day(ai, tmp_db):
+    d1, d2 = date.today() + timedelta(days=3), date.today() + timedelta(days=10)
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {_spoken(d1)}.",
+                                        "importance": 4, "date": None}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {_spoken(d2)}.",
+                                        "importance": 4, "date": d2.isoformat()}])
+    rows = _memory_rows(tmp_db)
+    assert not any(_spoken(d1) in text and on == d2.isoformat() for text, on in rows), rows
+
+
+def test_iso_dates_still_kept_apart(ai, tmp_db):
+    d1, d2 = date.today() + timedelta(days=3), date.today() + timedelta(days=10)
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d1}.", "date": None}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d2}.", "date": None}])
+    assert len(_memory_rows(tmp_db)) == 2

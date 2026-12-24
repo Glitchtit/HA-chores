@@ -164,6 +164,7 @@ import pets  # noqa: E402
 from tests.test_pet_brain import ai, client  # noqa: E402,F401  (fixtures)
 
 NIGHT = datetime(2026, 12, 21, 23, 0)  # awake hours are over: no thinking in the way
+DAY = datetime(2026, 12, 21, 12, 0)
 
 
 class FakeGitHub:
@@ -251,7 +252,8 @@ def test_hobbies_mode_files_nothing(github, tmp_db, tmp_path):
 def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkeypatch):
     wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
     _set(tmp_db, wish, count=2)
-    asyncio.run(pet_brain.tick(NIGHT))
+    github.ai.answer = {"thought": "Hm."}  # a daytime tick also lets pets think
+    asyncio.run(pet_brain.tick(DAY))
     assert _status(tmp_db, wish) == "ready" and github.sent == []
     told = {person for person, text in github.ai.notified if "I made a wish: draw" in text}
     assert told == {ALICE, BOB}
@@ -261,6 +263,34 @@ def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkey
     monkeypatch.setattr(pw, "SHIPPED_PATH", str(shipped))
     asyncio.run(pet_brain.tick(NIGHT))
     assert _status(tmp_db, wish) == "shipped"
+
+
+def test_wish_notification_does_not_wake_the_house_at_night(github, tmp_db):
+    """Wishes gain pressure in the 02-05 reflect hours, so ready + notify lands at night."""
+    wish = pw.add_wish(tmp_db, ALICE, "draw on the window", True, None)
+    _set(tmp_db, wish, count=2)
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 3, 0)))
+    night = [(p, t) for p, t in github.ai.notified if "I made a wish" in t]
+    assert night == [], f"phones buzzed at 03:00: {night}"
+    assert _status(tmp_db, wish) == "open"
+
+
+def test_wish_notification_reads_as_two_sentences(github, tmp_db):
+    wish = pw.add_wish(tmp_db, ALICE, "draw on the window", True, None)
+    _set(tmp_db, wish, count=2)
+    github.ai.answer = {"thought": "Hm."}
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 12, 0)))
+    [text] = {t for p, t in github.ai.notified if "I made a wish" in t}
+    assert "I made a wish: draw on the window. It goes" in text, text
+
+
+def test_wish_notification_ends_in_one_stop_even_with_exclamation(github, tmp_db):
+    wish = pw.add_wish(tmp_db, ALICE, "a red hat!", True, None)
+    _set(tmp_db, wish, count=2)
+    github.ai.answer = {"thought": "Hm."}
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 12, 0)))
+    [text] = {t for p, t in github.ai.notified if "I made a wish" in t}
+    assert "I made a wish: a red hat. It goes" in text, text
 
 
 def test_veto_endpoint(client, github, tmp_db):
@@ -295,7 +325,8 @@ def test_no_token_no_wish_gets_ready(github, tmp_db, tmp_path):
     (tmp_path / "options.json").write_text(json.dumps({"ai_url": "http://ai.test/v1/"}))
     wish = pw.add_wish(tmp_db, ALICE, "draw", True, None)
     _set(tmp_db, wish, count=3)
-    asyncio.run(pet_brain.tick(NIGHT))
+    github.ai.answer = {"thought": "Hm."}  # a daytime tick also lets pets think
+    asyncio.run(pet_brain.tick(DAY))
     assert _status(tmp_db, wish) == "open"
 
 

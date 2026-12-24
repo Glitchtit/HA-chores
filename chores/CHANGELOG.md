@@ -1,3 +1,10 @@
+## 0.15.6
+
+- A pet told about the same appointment on two dates written in words, like 26 December and 2 January, remembers both
+- The "I made a wish" notification waits until the pets are awake instead of arriving in the night
+- The "I made a wish" notification puts a full stop after the wish
+- The pet page loads only the pictures of the pets in your house, about 5 MB instead of 50 MB on a phone's first open
+
 ## 0.15.5
 
 - Pets no longer store the same memory twice when the AI gives its date one time and leaves it out the next. Appointments on different days are still remembered separately
