@@ -948,7 +948,7 @@ async def tick(now: datetime) -> None:
                 sociable.append(person_id)
         except AiUnavailable as e:
             failed = e  # the other pets still get their turn
-    await _grow_wishes(conn)
+    await _grow_wishes(conn, now)
     # At most one conversation per tick, between two pets that are home
     sociable = [p for p in sociable if not pet_world.away(conn, p)]
     if len(sociable) >= 2 and random.random() < TALK_CHANCE:
@@ -960,15 +960,16 @@ async def tick(now: datetime) -> None:
         raise failed
 
 
-async def _grow_wishes(conn: sqlite3.Connection) -> None:
-    """Wishes come true, expire, get ready, and leave the house when their day is over."""
+async def _grow_wishes(conn: sqlite3.Connection, now: datetime) -> None:
+    """Wishes come true, expire, get ready, and leave the house when their day is over.
+    Getting ready and telling the house only happen in awake hours."""
     pet_wishes.sync_shipped(conn, pet_wishes.SHIPPED_PATH)
     pet_wishes.expire(conn)
     token = pets.option("github_token")
     # without a token nothing can leave the house, so nothing gets ready to
     if pet_hobbies.growth_mode() != "hobbies_and_wishes" or not token:
         return
-    ready = pet_wishes.make_ready(conn)
+    ready = pet_wishes.make_ready(conn) if now.hour in AWAKE_HOURS else None
     if ready:
         wish = next(w for w in pet_wishes.known_wishes(conn) if w["id"] == ready)
         here = [r[0] for r in conn.execute("SELECT entity_id FROM persons")]
