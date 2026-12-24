@@ -209,6 +209,10 @@ def _days_in(text: str) -> set[str]:
     return set(re.findall(r"\d{4}-\d{2}-\d{2}", text))
 
 
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+", re.sub(r"\d{4}-\d{2}-\d{2}", " ", text)))
+
+
 def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") -> None:
     """Store what the AI wants to keep, then drop the least important overflow."""
     for item in _list(items)[:3]:
@@ -216,6 +220,7 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
             continue
         text = _text(item.get("text"), 240)
         words = _words(text)
+        numbers = _numbers(text)
         on_date = pet_self.clean_date(item.get("date"))
         if on_date and on_date < date.today().isoformat():
             on_date = None  # nothing to follow up on: it already happened
@@ -226,7 +231,8 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         for k in conn.execute("SELECT id, text, on_date FROM pet_memories WHERE person_id = ?",
                               (person_id,)):
             known_days = _days_in(k["text"]) | ({k["on_date"]} - {None})
-            if (_same(words, _words(k["text"])) and _days_in(text) <= known_days
+            if (_same(words, _words(k["text"])) and numbers == _numbers(k["text"])
+                    and _days_in(text) <= known_days
                     and (not on_date or not known_days or on_date in known_days)):
                 repeated = k
                 break
