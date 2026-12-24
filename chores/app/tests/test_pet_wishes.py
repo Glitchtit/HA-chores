@@ -275,6 +275,24 @@ def test_wish_notification_does_not_wake_the_house_at_night(github, tmp_db):
     assert _status(tmp_db, wish) == "open"
 
 
+def test_wish_notification_reads_as_two_sentences(github, tmp_db):
+    wish = pw.add_wish(tmp_db, ALICE, "draw on the window", True, None)
+    _set(tmp_db, wish, count=2)
+    github.ai.answer = {"thought": "Hm."}
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 12, 0)))
+    [text] = {t for p, t in github.ai.notified if "I made a wish" in t}
+    assert "I made a wish: draw on the window. It goes" in text, text
+
+
+def test_wish_notification_ends_in_one_stop_even_with_exclamation(github, tmp_db):
+    wish = pw.add_wish(tmp_db, ALICE, "a red hat!", True, None)
+    _set(tmp_db, wish, count=2)
+    github.ai.answer = {"thought": "Hm."}
+    asyncio.run(pet_brain.tick(datetime(2026, 12, 21, 12, 0)))
+    [text] = {t for p, t in github.ai.notified if "I made a wish" in t}
+    assert "I made a wish: a red hat. It goes" in text, text
+
+
 def test_veto_endpoint(client, github, tmp_db):
     wish = _due_wish(tmp_db)
     assert client.post(f"/api/pets/wishes/{wish}/veto").json() == {"ok": True}
