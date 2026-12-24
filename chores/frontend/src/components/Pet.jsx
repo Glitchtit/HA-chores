@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
+import { preloadUrls } from '../utils/preload';
 import { hatBox } from '../utils/hats';
 import {
   actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
@@ -945,18 +946,13 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     return () => clearInterval(id);
   }, []);
 
-  /* ── Preload all pet sprites on mount so swaps are instant ─────────────── */
+  /* ── Preload the sprites of the pets in the house so swaps are instant ─── */
+  const preload = preloadUrls(household?.pets, {
+    sprites: SPRITES, stageSprites: STAGE_SPRITES, cosmeticImg: COSMETIC_IMG,
+  }).join('\n');
   useEffect(() => {
-    const stageUrls = Object.values(STAGE_SPRITES)
-      .flatMap(designStages => Object.values(designStages))
-      .flatMap(stateMap => Object.values(stateMap));
-    const urls = [
-      ...Object.values(SPRITES).flatMap(s => Object.values(s)),
-      ...stageUrls,
-      ...Object.values(COSMETIC_IMG),
-    ];
-    urls.forEach(src => { const img = new Image(); img.src = src; });
-  }, []);
+    if (preload) preload.split('\n').forEach(src => { const img = new Image(); img.src = src; });
+  }, [preload]);
 
   /* ── Load saved layout (once on mount) ─────────────────────────────────── */
   useEffect(() => {
