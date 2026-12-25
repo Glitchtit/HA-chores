@@ -280,6 +280,41 @@ class TestGenerateInstances:
         ).fetchall()
         assert len(pending) == 0
 
+    def test_undone_chore_turns_overdue_after_midnight(self, tmp_db, monkeypatch):
+        """The loop runs generate_instances() before mark_overdue(): yesterday's
+        undone pending instance must survive that and become overdue."""
+        import scheduler
+
+        class FakeDate(date):
+            current = date(2026, 12, 24)
+
+            @classmethod
+            def today(cls):
+                return cls.current
+
+        monkeypatch.setattr(scheduler, "date", FakeDate)
+        tmp_db.execute(
+            "INSERT INTO chores (id, name, recurrence, active) VALUES (1, 'Dishes', 'daily', 1)"
+        )
+        tmp_db.commit()
+
+        scheduler.generate_instances(days_ahead=7)
+        scheduler.mark_overdue()
+        # Nobody does the dishes. First tick after midnight:
+        FakeDate.current = date(2026, 12, 25)
+        scheduler.generate_instances(days_ahead=7)
+        count, _ = scheduler.mark_overdue()
+
+        assert count == 1
+        row = tmp_db.execute(
+            "SELECT status FROM chore_instances WHERE chore_id = 1 AND due_date = '2026-12-24'"
+        ).fetchone()
+        assert row is not None and row["status"] == "overdue"
+        # And, as with any overdue instance, no new one is added at the far end.
+        assert tmp_db.execute(
+            "SELECT 1 FROM chore_instances WHERE chore_id = 1 AND due_date = '2026-12-31'"
+        ).fetchone() is None
+
     def test_invalid_recurrence_does_not_stop_other_chores(self, tmp_db, caplog):
         """A bad stored rule (legacy row) must not break scheduling for the rest."""
         import logging
