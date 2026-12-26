@@ -324,8 +324,10 @@ def apply_powerup_to_xp(person_entity_id: str, difficulty: str) -> tuple[float, 
     """Find and consume the best applicable XP-multiplier power-up.
 
     Returns (multiplier, consumed_powerup_dict). If no power-up applies, returns (1.0, None).
-    Among multiple applicable power-ups, the one with the highest multiplier is used first;
-    ties broken by difficulty specificity (specific > 'any').
+    Streak shields are skipped: they protect a streak, they never add XP. Only power-ups
+    whose applies_to equals this difficulty or is 'any' are candidates. Among those, the
+    one whose applies_to equals this difficulty wins over an 'any' one, and ties are broken
+    by the highest multiplier.
     """
     conn = get_connection()
     now = datetime.now().isoformat()

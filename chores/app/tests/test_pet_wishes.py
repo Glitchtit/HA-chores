@@ -102,12 +102,25 @@ def test_sync_shipped(tmp_db, tmp_path):
     wish = pw.add_wish(tmp_db, ALICE, "draw on the window", True, None)
     _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
-    shipped.write_text(json.dumps({"shipped": [wish, 99]}))
+    shipped.write_text(json.dumps({"shipped_issues": [7, 99]}))
     pw.sync_shipped(tmp_db, shipped)
     pw.sync_shipped(tmp_db, shipped)
     assert _status(tmp_db, wish) == "shipped"
     assert [j for j in _journal(tmp_db) if j[1] == "✨"] == [("wish", "✨", "My wish came true: draw on the window")]
     pw.sync_shipped(tmp_db, tmp_path / "missing.json")  # no file: nothing happens
+
+
+def test_sync_shipped_matches_the_issue_not_the_wish_id(tmp_db, tmp_path):
+    """Every house counts wish ids from 1: another house's shipped wish with
+    the same id must not make this house's filed wish come true."""
+    _people(tmp_db)
+    mine = pw.add_wish(tmp_db, ALICE, "juggle snowballs", True, None)
+    _set(tmp_db, mine, status="'filed'", issue_number="42")
+    shipped = tmp_path / "shipped.json"
+    # another house's wish with the same id was issue #17; old-style ids are ignored
+    shipped.write_text(json.dumps({"shipped": [mine], "shipped_issues": [17]}))
+    pw.sync_shipped(tmp_db, shipped)
+    assert _status(tmp_db, mine) == "filed"
 
 
 def test_expire_after_14_days(tmp_db):
@@ -216,7 +229,9 @@ def test_file_wish_posts_an_issue(github, tmp_db):
     assert request.headers["Authorization"] == "Bearer tok"
     assert body["labels"] == ["pet-wish"]
     assert "a pet wishes to draw on the window for someone" in body["body"]
-    assert f"pet-growth/wish-{wish}" in body["body"] and "pet_growth_shipped.json" in body["body"]
+    assert "pet-growth/issue-<the number of this issue>" in body["body"]
+    assert "`shipped_issues`" in body["body"] and "pet_growth_shipped.json" in body["body"]
+    assert body["title"] == "Pet wish: a pet wishes to draw on the window for someone"
     assert not any(name in json.dumps(body) for name in ("Ree", "Alice", "Bob"))
     row = tmp_db.execute("SELECT status, issue_number, issue_url FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
     assert tuple(row) == ("filed", 42, "https://github.com/x/42")
@@ -259,7 +274,7 @@ def test_tick_makes_wishes_ready_and_ships_them(github, tmp_db, tmp_path, monkey
     assert told == {ALICE, BOB}
     _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
-    shipped.write_text(json.dumps({"shipped": [wish]}))
+    shipped.write_text(json.dumps({"shipped_issues": [7]}))
     monkeypatch.setattr(pw, "SHIPPED_PATH", str(shipped))
     asyncio.run(pet_brain.tick(NIGHT))
     assert _status(tmp_db, wish) == "shipped"
@@ -358,7 +373,7 @@ def test_a_removed_person_does_not_break_wishes(tmp_db, tmp_path):
     assert pw.make_ready(tmp_db) == wish
     _set(tmp_db, wish, status="'filed'", issue_number="7")
     shipped = tmp_path / "shipped.json"
-    shipped.write_text(json.dumps({"shipped": [wish]}))
+    shipped.write_text(json.dumps({"shipped_issues": [7]}))
     pw.sync_shipped(tmp_db, shipped)
     assert _status(tmp_db, wish) == "shipped"
 
@@ -370,7 +385,7 @@ def test_wish_shipped_after_it_expired_still_comes_true(tmp_db, tmp_path):
     pw.expire(tmp_db)  # the update did not reach the house within FILED_DAYS
     assert _status(tmp_db, wish) == "open"
     shipped = tmp_path / "shipped.json"
-    shipped.write_text(json.dumps({"shipped": [wish]}))
+    shipped.write_text(json.dumps({"shipped_issues": [7]}))
     pw.sync_shipped(tmp_db, str(shipped))
     assert _status(tmp_db, wish) == "shipped"
 
@@ -380,7 +395,7 @@ def test_a_wish_never_filed_does_not_come_true_from_shipped(tmp_db, tmp_path):
     _people(tmp_db)
     wish = pw.add_wish(tmp_db, ALICE, "paint the window", True, None)
     shipped = tmp_path / "shipped.json"
-    shipped.write_text(json.dumps({"shipped": [wish]}))
+    shipped.write_text(json.dumps({"shipped_issues": [wish]}))
     pw.sync_shipped(tmp_db, str(shipped))
     assert _status(tmp_db, wish) == "open"
     assert [j for j in _journal(tmp_db) if j[1] == "✨"] == []

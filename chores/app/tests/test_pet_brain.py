@@ -460,6 +460,16 @@ def test_undated_memory_does_not_take_another_appointments_day(ai, tmp_db):
     assert not any(_spoken(d1) in text and on == d2.isoformat() for text, on in rows), rows
 
 
+@pytest.mark.parametrize("written", [lambda d: f"{d.isoformat()}", lambda d: f"{d.day}.{d.month}"],
+                         ids=["iso", "dotted"])
+def test_same_appointment_written_two_ways_is_one_memory(ai, tmp_db, written):
+    d = date.today() + timedelta(days=3)
+    for text in (f"Alice has a dentist appointment on {_spoken(d)}.",
+                 f"Alice has a dentist appointment on {written(d)}."):
+        pet_brain.remember(tmp_db, ALICE, [{"text": text, "importance": 4, "date": d.isoformat()}])
+    assert len(_memory_rows(tmp_db)) == 1, _memory_rows(tmp_db)
+
+
 def test_iso_dates_still_kept_apart(ai, tmp_db):
     d1, d2 = date.today() + timedelta(days=3), date.today() + timedelta(days=10)
     pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d1}.", "date": None}])

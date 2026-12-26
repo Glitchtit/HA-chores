@@ -6,6 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import ChoresCoordinator
@@ -53,7 +54,8 @@ class ChoresUnclaimedSensor(CoordinatorEntity, SensorEntity):
     """Open chore instances with nobody assigned, for dashboards that let people claim them.
 
     The state is the count; the `chores` attribute lists them oldest due first, with the
-    instance id that `ha_chores.claim_chore` takes.
+    instance id that `ha_chores.claim_chore` takes. Only instances due today or earlier
+    count: the scheduler creates them a week ahead, and next week's are not up for grabs yet.
     """
 
     _attr_icon = "mdi:hand-back-right"
@@ -64,8 +66,12 @@ class ChoresUnclaimedSensor(CoordinatorEntity, SensorEntity):
         self._attr_name = "Chores Unclaimed"
 
     def _open(self) -> list[dict]:
+        today = dt_util.now().date().isoformat()
         return sorted(
-            (i for i in self.coordinator.data.get("instances", []) if not i.get("assigned_to")),
+            (
+                i for i in self.coordinator.data.get("instances", [])
+                if not i.get("assigned_to") and (i.get("due_date") or "") <= today
+            ),
             key=lambda i: (i.get("due_date") or "", i.get("id") or 0),
         )
 

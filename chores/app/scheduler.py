@@ -135,10 +135,16 @@ def generate_instances(days_ahead: int = 7) -> int:
                     rotation_order = None
 
             # If any overdue instance exists for this chore, don't schedule new pending
-            # ones — the user must resolve the overdue instance first.
+            # ones — the user must resolve the overdue instance first. A pending or
+            # claimed one from a past day counts too: mark_overdue() runs after this
+            # and will mark it overdue.
             has_overdue = bool(conn.execute(
-                "SELECT id FROM chore_instances WHERE chore_id = ? AND status = 'overdue' LIMIT 1",
-                (chore["id"],),
+                """SELECT id FROM chore_instances
+                   WHERE chore_id = ?
+                   AND (status = 'overdue'
+                        OR (status IN ('pending', 'claimed') AND due_date < ?))
+                   LIMIT 1""",
+                (chore["id"], today.isoformat()),
             ).fetchone())
 
             anchor = None
@@ -171,14 +177,6 @@ def generate_instances(days_ahead: int = 7) -> int:
                 # Don't create a new pending instance while an overdue one is outstanding
                 if has_overdue:
                     continue
-
-                # Purge stale pending instances from past dates (safety net for when
-                # mark_overdue hasn't run yet). Overdue instances are left intact.
-                conn.execute(
-                    """DELETE FROM chore_instances
-                       WHERE chore_id = ? AND due_date < ? AND status = 'pending'""",
-                    (chore["id"], today.isoformat()),
-                )
 
                 # Determine assignee
                 assigned_to = None
