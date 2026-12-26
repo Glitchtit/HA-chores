@@ -5,6 +5,7 @@ import DailyQuests from './DailyQuests';
 import ChallengeBanner from './ChallengeBanner';
 import BossPanel from './BossPanel';
 import { localISODate } from '../utils/date';
+import { pickPowerup } from '../utils/powerups';
 
 const DIFFICULTY_LABELS = { easy: '❤️', medium: '💖💖', hard: '❤️‍🔥❤️‍🔥❤️‍🔥' };
 
@@ -194,12 +195,9 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
     }
   };
 
-  // Determine if a power-up applies to a given chore difficulty
+  // The power-up a tile of this difficulty will use, same pick as the backend
   const getApplicablePowerup = (difficulty) => {
-    return activePowerups.find(p =>
-      p.powerup_type !== 'streak_shield' &&
-      (p.applies_to === 'any' || p.applies_to === difficulty)
-    ) || null;
+    return pickPowerup(activePowerups, difficulty);
   };
 
   if (loading) {
