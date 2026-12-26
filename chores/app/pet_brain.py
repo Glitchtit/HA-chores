@@ -231,7 +231,8 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         for k in conn.execute("SELECT id, text, on_date FROM pet_memories WHERE person_id = ?",
                               (person_id,)):
             known_days = _days_in(k["text"]) | ({k["on_date"]} - {None})
-            if (_same(words, _words(k["text"])) and numbers == _numbers(k["text"])
+            if (_same(words, _words(k["text"])) and (numbers == _numbers(k["text"])
+                    or (on_date and on_date in known_days))
                     and _days_in(text) <= known_days
                     and (not on_date or not known_days or on_date in known_days)):
                 repeated = k
