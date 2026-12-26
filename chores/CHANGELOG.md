@@ -1,3 +1,11 @@
+## 0.15.7
+
+- A chore nobody did stays on the list after midnight and turns overdue, so the overdue alert and sensor see it
+- A pet told about one appointment written two ways, like "28 December" and "2026-12-28", stores it once again, as before 0.15.6
+- A pet wish built for another house no longer comes true in yours: come-true wishes are matched by their GitHub issue number
+- With two power-ups, a chore tile shows the XP that completing it actually gives
+- Integration 0.5.25: the Chores Unclaimed sensor counts only chores due today or earlier. One daily chore no longer reads 7 because next week's are already scheduled
+
 ## 0.15.6
 
 - A pet told about the same appointment on two dates written in words, like 26 December and 2 January, remembers both
