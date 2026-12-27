@@ -3,11 +3,14 @@ import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
 import { preloadUrls } from '../utils/preload';
 import { hatBox } from '../utils/hats';
+import { placePapers } from '../utils/papers';
 import {
   actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
   remembrance,
 } from '../utils/petLife';
 import PetChat from './PetChat';
+import PetGallery from './PetGallery';
+import PictureZoom from './PictureZoom';
 import PetShop from './PetShop';
 
 import houseBgDay            from '../assets/pets/house/background-day.png';
@@ -539,6 +542,32 @@ function MessPile({ category, spot }) {
   );
 }
 
+/* ── Paintings ────────────────────────────────────────────────────────────── */
+
+/* A new painting, lying about until somebody picks it up. */
+function LoosePaper({ painting, spot: [left, top, turn], onPickUp }) {
+  return (
+    <button type="button" onClick={onPickUp} aria-label={`Pick up the painting ${painting.title}`}
+            title="Pick up" className="absolute w-[15%] p-[2%] -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${left}%`, top: `${top}%` }}>
+      {/* tilted back, so it lies on the floor */}
+      <img src={api.paintingUrl(painting.id)} alt="" className="w-full shadow-md"
+           style={{ transform: `rotateX(48deg) rotate(${turn}deg)` }} />
+    </button>
+  );
+}
+
+/* The framed painting, on the free wall right of the ladder. */
+function WallFrame({ painting, isDay, onOpen }) {
+  return (
+    <button type="button" onClick={onOpen} aria-label={`Look at the painting ${painting.title}`} title={painting.title}
+            className="absolute left-[72.5%] top-[46%] w-[11%] -translate-x-1/2 -translate-y-1/2">
+      <img src={api.paintingUrl(painting.id)} alt=""
+           className={`w-full border-[3px] border-amber-950 shadow-lg ${isDay ? '' : 'brightness-75'}`} />
+    </button>
+  );
+}
+
 /* ── Thought bubble ───────────────────────────────────────────────────────── */
 
 const THOUGHT_MS = 8000;
@@ -930,6 +959,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   // v0.4.3 sub-tab: house | shop | wardrobe
   const [subTab, setSubTab] = useState('house');
 
+  const [zoomed, setZoomed] = useState(null); // the painting shown large
+
   // v0.7.0 — placed nameplates (one per household member, visible to all)
   const [placedNameplates, setPlacedNameplates] = useState([]);
 
@@ -1146,10 +1177,22 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     setViewedPerson(personId);
   };
 
+  const paintingView = (p, opener, caption) => setZoomed({
+    src: api.paintingUrl(p.id), alt: p.title, opener, caption: `${p.title} · ${caption}`,
+  });
+  const pickUp = async (painting) => {
+    try {
+      await api.pickUpPainting(painting.id);
+      paintingView(painting, null, 'now in the gallery');
+    } catch { /* it stays on the floor */ }
+    load();
+  };
+
   /* ── Derived data ──────────────────────────────────────────────────────── */
   const displaySpots = editMode && editDraft ? editDraft : spots;
   const myPet = household?.pets?.find(p => p.person_id === viewedPerson);
   const petName = (pet) => pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
+  const nameOf = (id) => petName(household?.pets?.find(p => p.person_id === id) || { person_id: id });
   const alive = !!household?.pets?.some(p => p.mind); // the AI is set up
   // Pets out exploring are not in the house
   const atHome = (household?.pets || []).filter(p => !p.mind?.away);
@@ -1184,19 +1227,20 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
 
   if (!spotsLoaded) return <div className="text-gray-400 text-sm">Loading…</div>;
 
-  /* ── Tab strip (House / Chat / Shop / Wardrobe) ───────────────────────────────── */
+  /* ── Tab strip (House / Chat / Gallery / Shop / Wardrobe) ───────────────────────────────── */
   const tabStrip = (
-    <div className="flex gap-1 bg-gray-800 rounded-xl p-1 text-sm">
+    <div className="flex gap-1 bg-gray-800 rounded-xl p-1 text-xs sm:text-sm">
       {[
         { id: 'house', label: '🏠 House' },
         ...(alive ? [{ id: 'chat', label: '💬 Chat', dot: unread }] : []),
+        ...(alive ? [{ id: 'gallery', label: '🖼️ Gallery' }] : []),
         { id: 'shop', label: '🛒 Shop' },
         { id: 'wardrobe', label: '👕 Wardrobe' },
       ].map(t => (
         <button
           key={t.id}
           onClick={() => setSubTab(t.id)}
-          className={`flex-1 rounded-lg px-3 py-1.5 transition-colors ${
+          className={`flex-1 rounded-lg px-1 sm:px-3 py-1.5 transition-colors ${
             subTab === t.id
               ? 'bg-orange-500 text-white'
               : 'text-gray-300 hover:bg-gray-700'
@@ -1239,6 +1283,15 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     );
   }
 
+  if (subTab === 'gallery' && alive) {
+    return (
+      <div className="space-y-4 max-w-3xl mx-auto">
+        {tabStrip}
+        <PetGallery nameOf={nameOf} onFloor={household.floor_paintings.length} onChange={load} />
+      </div>
+    );
+  }
+
   if (subTab !== 'house') {
     return (
       <div className="space-y-4 max-w-3xl mx-auto">
@@ -1258,6 +1311,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     <div className="space-y-4 max-w-2xl mx-auto">
 
       {tabStrip}
+      {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
 
       {/* Toggle bar */}
       <div className="flex items-center justify-between">
@@ -1354,6 +1408,14 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                   />
                 ))
               }
+
+              {household.framed && (
+                <WallFrame painting={household.framed} isDay={isDay}
+                           onOpen={e => paintingView(household.framed, e.currentTarget, `by ${nameOf(household.framed.person_id)}`)} />
+              )}
+              {placePapers(household.floor_paintings).map(({ painting, spot }) => (
+                <LoosePaper key={painting.id} painting={painting} spot={spot} onPickUp={() => pickUp(painting)} />
+              ))}
 
               <LivingPets
                 sceneRef={sceneRef}

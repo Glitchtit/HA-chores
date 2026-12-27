@@ -22,6 +22,7 @@ import httpx
 import pet_culture
 import pet_feelings
 import pet_hobbies
+import pet_paintings
 import pet_self
 import pet_senses
 import pet_wishes
@@ -56,6 +57,7 @@ EXPLORE_HOURS = range(9, 19)
 EXPLORE_CHANCE = 0.03       # per tick, so the time of day varies
 KEEPSAKE_CHANCE = 0.5
 NEW_PLACE_CHANCE = 0.6      # rather somewhere new than somewhere known
+PAINT_CHANCE = 0.03         # per tick in EXPLORE_HOURS: about once a day as well
 # Two pets talking to each other: at most once a day for each
 TALK_CHANCE = 0.05
 JOURNAL_IN_PROMPT = 5
@@ -89,6 +91,7 @@ TEMPERAMENTS = (
 
 # Under nginx's 120 s even when a chat has to wait for a thought to finish.
 AI_TIMEOUT = 50
+CHAT_SECONDS = 110           # a chat and the painting asked for in it, together
 TEMPERATURE = 0.6
 
 # One request at a time: the AI server is shared with the rest of the house.
@@ -132,7 +135,8 @@ def _for_model(messages: list[dict], model: dict) -> list[dict]:
     ]
 
 
-async def _ask(messages: list[dict], properties: dict, *, reason: bool = False) -> dict:
+async def _ask(messages: list[dict], properties: dict, *, reason: bool = False,
+               max_tokens: int = 600) -> dict:
     """Ask the AI for a JSON object with these properties."""
     url = pets.ai_url()
     if not url:
@@ -144,7 +148,7 @@ async def _ask(messages: list[dict], properties: dict, *, reason: bool = False) 
             resp = await client.post(f"{url}/v1/chat/completions", json={
                 "model": model["id"],
                 "messages": _for_model(messages, model),
-                "max_tokens": 3000 if reason else 600,
+                "max_tokens": 3000 if reason else max_tokens,
                 # At the server's 1.0 it mixes up dates and slips into Chinese.
                 "temperature": TEMPERATURE,
                 "chat_template_kwargs": {"enable_thinking": reason},
@@ -326,7 +330,7 @@ def _persona(conn: sqlite3.Connection, person_id: str) -> str:
         " opinions, never like an assistant or a reminder app. Plain spoken text only: no"
         " asterisks, no stage directions, no describing your own movements. Children may read this:"
         " keep it kind and family-friendly, with nothing sexual, hateful or frightening."
-        " You can only talk: never claim to have done a chore or controlled the house."
+        " You can only talk and paint: never claim to have done a chore or controlled the house."
         f" The people living here are {people}. You do not know how they are related, or"
         " anything else about them that is not written here: say you do not know, and ask."
     )
@@ -397,6 +401,10 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     hobbies = pet_hobbies.hobbies(conn, person_id)
     if hobbies:
         lines.append("Your hobbies: " + ", ".join(h["name"].lower() for h in hobbies) + ".")
+    painted = conn.execute("SELECT title FROM pet_paintings WHERE person_id = ? ORDER BY id DESC LIMIT 3",
+                           (person_id,)).fetchall()
+    if painted:
+        lines.append("Your latest paintings, newest first: " + ", ".join(f"'{p['title']}'" for p in painted) + ".")
     wishes = pet_wishes.open_wishes(conn, person_id)[:3]
     if wishes:
         lines.append("You wish: " + "; ".join(w["text"] for w in wishes) + ".")
@@ -846,6 +854,56 @@ async def explore(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         conn.commit()
 
 
+async def paint(conn: sqlite3.Connection, person_id: str, task: str, fields: dict | None = None) -> dict:
+    """Paint one picture and keep it. Returns the AI's answer with the painting's `id`."""
+    lv = pet_paintings.level(pet_paintings.made(conn, person_id))
+    for _ in range(2):  # now and then it paints nothing you can see
+        answer = await _ask(
+            [{"role": "system", "content": _persona(conn, person_id)},
+             {"role": "user", "content": f"{task}\n{pet_paintings.rules(lv)}\n"
+                                         "title: what you call the painting, two to five words."}],
+            {"title": _STR, **(fields or {}), "strokes": pet_paintings.schema(lv)},
+            max_tokens=3000,
+        )
+        strokes = pet_paintings.clean(answer.get("strokes"), lv)
+        if strokes:
+            break
+    else:
+        raise AiUnavailable("the painting showed nothing")
+    title = _text(answer.get("title"), 60) or "Untitled"
+    painting_id = conn.execute(
+        "INSERT INTO pet_paintings (person_id, title, strokes, wobble) VALUES (?, ?, ?, ?)",
+        (person_id, title, json.dumps(strokes), lv.wobble),
+    ).lastrowid
+    conn.commit()
+    pet_world.write_journal(conn, person_id, "painting", f"I painted '{title}'.", "🎨")
+    pet_feelings.feel(conn, person_id, "painted")
+    return {**answer, "title": title, "id": painting_id}
+
+
+async def paint_own(conn: sqlite3.Connection, person_id: str, today: str) -> None:
+    """Paint something from its own life, and show it to its person in the chat."""
+    # Marked first, so a failed painting is not retried all day.
+    conn.execute("UPDATE pet_minds SET painted_on = ? WHERE person_id = ?", (today, person_id))
+    conn.commit()
+    painting = await paint(
+        conn, person_id,
+        f"{await _situation(conn, person_id)}\n\n"
+        "You feel like painting. Pick one thing from your own life that can be painted: a place"
+        " you explored, a keepsake, a friend, a hobby, or something you were told. Not the same"
+        " as your latest paintings.\n"
+        "subject: what you paint, and what it looks like, in under 20 words.\n"
+        f"words: what you say when you show it to {_names(conn, person_id)[1]}, one short"
+        " sentence, in English.",
+        {"subject": _STR, "words": _STR},
+    )
+    conn.execute(
+        "INSERT INTO pet_messages (person_id, with_person, text, painting_id) VALUES (?, ?, ?, ?)",
+        (person_id, person_id, _text(painting.get("words"), 300) or "Look what I painted!", painting["id"]),
+    )
+    conn.commit()
+
+
 async def talk(conn: sqlite3.Connection, a: str, b: str, today: str) -> None:
     """Two pets have a little conversation, and get to know each other."""
     for pet in (a, b):
@@ -979,6 +1037,9 @@ async def tick(now: datetime) -> None:
             if (now.hour in EXPLORE_HOURS and stage != "egg" and mind["explored_on"] != today
                     and random.random() < EXPLORE_CHANCE):
                 await explore(conn, person_id, today)
+            elif (now.hour in EXPLORE_HOURS and stage != "egg" and mind["painted_on"] != today
+                    and mind["personality"] and random.random() < PAINT_CHANCE):
+                await paint_own(conn, person_id, today)
             elif mind["thought_hours"] is None or mind["thought_hours"] >= THINK_EVERY_HOURS:
                 await think(conn, person_id, now)
             if stage != "egg" and mind["personality"] and mind["talked_on"] != today:
@@ -1059,6 +1120,8 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
                images: list[bytes] = ()) -> str:
     """Answer one message, with any JPEG pictures sent along. Nothing is stored unless the AI answered, so a
     failed message can simply be sent again."""
+    clock = asyncio.get_running_loop().time
+    started = clock()
     _, sender_name = _names(conn, sender)
     recent = _recent_chat(conn, person_id, sender)
     pictures: dict[int, list[bytes]] = {}
@@ -1095,6 +1158,15 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
             f" You learn a trick by practising it {pet_world.PRACTICE_NEEDED} times, at least an"
             " hour apart; when asked, have a go in your reply, clumsily until you know it."
         )
+        fields["draw"] = _STR
+        rules.append(
+            f"draw: when this latest message from {sender_name} itself asks you to draw or paint"
+            " something, in any language ('draw me...', 'rita...', 'måla...', 'piirrä...',"
+            " 'maalaa...'): what to paint and what it looks like, in English, under 30 words. Never"
+            " ask back first; make up what you do not know. The finished painting is then shown"
+            " right under your reply, so your reply hands it over as done. For any other message"
+            " draw is empty: praise, questions and talk about a painting are not a request."
+        )
     hobby_ids = [h["id"] for h in pet_hobbies.hobbies(conn, person_id)]
     if hobby_ids:
         fields["hobby"] = {"type": "string", "enum": ["none", *hobby_ids]}
@@ -1113,6 +1185,17 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
     reply = _text(answer.get("reply"), 800)
     if not reply:
         raise AiUnavailable("no reply in the answer")
+    painting_id = None
+    subject = _text(answer.get("draw"), 300) if "draw" in fields else ""
+    if subject.lower().strip(".") not in ("", "none", "empty"):
+        try:
+            painting = await asyncio.wait_for(
+                paint(conn, person_id, f"{sender_name} asked you to paint this: {subject}"),
+                CHAT_SECONDS - (clock() - started))
+            painting_id = painting["id"]
+        except (AiUnavailable, asyncio.TimeoutError) as e:
+            logger.warning("Painting failed: %s", e)
+            reply += " …Oh no, my paint spilled! Ask me again?"
     message_id = conn.execute(
         "INSERT INTO pet_messages (person_id, sender, with_person, text) VALUES (?, ?, ?, ?)",
         (person_id, sender, sender, text),
@@ -1121,9 +1204,9 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
                      [(message_id, jpeg) for jpeg in images])
     # The sender is reading along, so the reply is not unread.
     conn.execute(
-        """INSERT INTO pet_messages (person_id, with_person, text, seen_at)
-           VALUES (?, ?, ?, CURRENT_TIMESTAMP)""",
-        (person_id, sender, reply),
+        """INSERT INTO pet_messages (person_id, with_person, text, painting_id, seen_at)
+           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+        (person_id, sender, reply, painting_id),
     )
     conn.execute("UPDATE pet_minds SET last_chat_at = CURRENT_TIMESTAMP WHERE person_id = ?",
                  (person_id,))

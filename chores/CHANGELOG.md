@@ -1,3 +1,14 @@
+## 0.17.0
+
+- Pets paint! Ask one in the chat to draw something and the crayon painting shows in its reply. Now and then, at most once a day, a pet also paints something from its own life and shows it to its person in the chat
+- Pets get better by painting: a beginner scribbles a few shapes, a practised painter makes a whole scene. Eggs can't paint yet
+- New paintings lie on the floor of the house as loose paper. Tap one to pick it up
+- New Gallery tab with every painting you picked up, where you choose which one is framed in the house
+
+## 0.16.1
+
+- Tap a picture in the pet chat to see it large. Tap again, or press Escape, to close it
+
 ## 0.16.0
 
 - Send pictures to a pet in the chat: tap 📎 to take a photo or pick one on your phone, or paste or drop one in the browser. Up to four per message, with or without text. The pet sees them if the model on your AI server can

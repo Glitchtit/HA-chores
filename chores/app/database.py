@@ -183,7 +183,8 @@ CREATE TABLE IF NOT EXISTS pet_minds (
     feelings        TEXT,       -- JSON, pet_feelings.py
     past_personality TEXT,      -- who it was about a month ago (pet_self.py)
     past_at         TIMESTAMP,
-    looked_back_on  TEXT
+    looked_back_on  TEXT,
+    painted_on      TEXT        -- last day it painted on its own
 );
 
 CREATE TABLE IF NOT EXISTS pet_memories (
@@ -206,6 +207,7 @@ CREATE TABLE IF NOT EXISTS pet_messages (
     person_id   TEXT    NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
     sender      TEXT,
     with_person TEXT,   -- the human whose conversation this line is part of
+    painting_id INTEGER,   -- the pet_paintings row it shows
     text        TEXT    NOT NULL,
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     seen_at     TIMESTAMP
@@ -304,6 +306,17 @@ CREATE TABLE IF NOT EXISTS pet_things (
     value       TEXT NOT NULL,   -- JSON
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (person_id, kind, key)
+);
+
+-- v0.17.0: crayon strokes the pets painted (pet_paintings.py)
+CREATE TABLE IF NOT EXISTS pet_paintings (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id   TEXT NOT NULL REFERENCES persons(entity_id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    strokes     TEXT NOT NULL,   -- JSON
+    wobble      REAL NOT NULL,   -- how shaky the hand was that day
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    picked_up_at TIMESTAMP       -- NULL: still lying on the floor of the house
 );
 
 CREATE TABLE IF NOT EXISTS pet_wishes (
@@ -600,6 +613,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("pet_minds", "looked_back_on", "TEXT DEFAULT NULL"),
         ("pet_memories", "on_date", "TEXT DEFAULT NULL"),
         ("pet_memories", "followed_up", "INTEGER DEFAULT 0"),
+        # pet_minds / pet_messages columns (v0.17.0 — paintings)
+        ("pet_minds", "painted_on", "TEXT DEFAULT NULL"),
+        ("pet_messages", "painting_id", "INTEGER DEFAULT NULL"),
     ]
     for table, col, defn in migrations:
         try:

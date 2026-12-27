@@ -67,6 +67,7 @@ def ai(tmp_db, tmp_path, monkeypatch):
         fake.notified.append((person, text))
     monkeypatch.setattr(pet_brain, "notify_pet_message", notify)
     monkeypatch.setattr(pet_brain.random, "random", lambda: 0.0)
+    monkeypatch.setattr(pet_brain, "PAINT_CHANCE", 0)  # test_pet_paintings.py turns it on
 
     _seed_person(tmp_db, ALICE, "Alice")
     _seed_person(tmp_db, BOB, "Bob")

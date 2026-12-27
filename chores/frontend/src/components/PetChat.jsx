@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api';
 import { toJpeg } from '../utils/picture';
+import PictureZoom from './PictureZoom';
 
 const MAX_IMAGES = 4;
+const sentPicture = (src) => ({ src, alt: 'Sent picture' });
 
 /* Chat with one pet, plus what it is like and what it remembers.
  * `pet` is an entry of the household view, `onChange` reloads that view. */
@@ -16,6 +18,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   const [images, setImages] = useState([]); // JPEG data URLs waiting to be sent
   const [sending, setSending] = useState(null); // { text, images } on its way to the pet
   const [error, setError] = useState('');
+  const [zoomed, setZoomed] = useState(null); // { src, alt, opener } of the picture shown large
   const logRef = useRef(null);
   const fileRef = useRef(null);
 
@@ -95,10 +98,12 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
       <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm break-words ${
         mine ? 'bg-blue-900/60 text-blue-100' : 'bg-gray-700 text-gray-100'}`}>
         {who && <div className="text-[10px] text-gray-400">{who}</div>}
-        {pictures.map((src, i) => (
+        {pictures.map(({ src, alt }, i) => (
           // fixed height, so the log can scroll to the end before they load
-          <img key={i} src={src} alt="Sent picture"
-               className="h-40 max-w-full object-contain rounded-lg my-1" />
+          <button key={i} type="button" aria-label={`Enlarge ${alt}`} className="block max-w-full my-1 cursor-zoom-in"
+                  onClick={e => setZoomed({ src, alt, opener: e.currentTarget })}>
+            <img src={src} alt={alt} className="h-40 max-w-full object-contain rounded-lg" />
+          </button>
         ))}
         {text}
       </div>
@@ -107,6 +112,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
   return (
     <>
+      {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
       <div className="bg-gray-800 rounded-lg p-4 space-y-3"
            onDragOver={e => e.preventDefault()}
            onDrop={e => { e.preventDefault(); if (activePerson) attach(e.dataTransfer.files); }}>
@@ -120,9 +126,11 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             m.sender && m.sender === activePerson,
             m.sender === activePerson ? null : m.sender ? (m.sender_name || 'Someone') : petName,
             m.text,
-            m.images.map(id => api.petImageUrl(petId, id)),
+            m.painting_id
+              ? [{ src: api.paintingUrl(m.painting_id), alt: m.painting_title }]
+              : m.images.map(id => sentPicture(api.petImageUrl(petId, id))),
           ))}
-          {sending && bubble('sending', true, null, sending.text, sending.images)}
+          {sending && bubble('sending', true, null, sending.text, sending.images.map(sentPicture))}
           {sending && bubble('typing', false, petName, <span className="animate-pulse">…</span>)}
         </div>
 

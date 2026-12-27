@@ -97,6 +97,12 @@ export const sendPetMessage = (entityId, sender, text, images = []) =>
   api.post(`/pets/${entityId}/messages`, { sender, text, images }).then(r => r.data);
 export const petImageUrl = (entityId, imageId) =>
   `${INGRESS_PATH}/api/pets/${entityId}/messages/images/${imageId}`;
+export const getPaintings = () => api.get('/pets/paintings').then(r => r.data);
+export const paintingUrl = (id) => `${INGRESS_PATH}/api/pets/paintings/${id}/image`;
+export const pickUpPainting = (id) => api.post(`/pets/paintings/${id}/pick-up`).then(r => r.data);
+// null takes down the one that hangs
+export const framePainting = (id) =>
+  api.put('/pets/paintings/wall', { painting_id: id }).then(r => r.data);
 export const markPetMessagesSeen = (entityId) =>
   api.put(`/pets/${entityId}/messages/seen`).then(r => r.data);
 export const petHobbyDone = (entityId, hobbyId) =>

@@ -219,9 +219,11 @@ async def list_pet_messages(person_id: str, viewer: str | None = None):
     """The latest 100 lines between this pet and the viewer, oldest first."""
     rows = get_connection().execute(
         """SELECT m.id, m.sender, p.name AS sender_name, m.text, m.created_at,
+                  m.painting_id, pp.title AS painting_title,
                   (SELECT json_group_array(i.id) FROM pet_message_images i
                    WHERE i.message_id = m.id) AS images
            FROM pet_messages m LEFT JOIN persons p ON p.entity_id = m.sender
+           LEFT JOIN pet_paintings pp ON pp.id = m.painting_id
            WHERE m.person_id = ? AND m.with_person = ? ORDER BY m.id DESC LIMIT 100""",
         (person_id, viewer),
     ).fetchall()

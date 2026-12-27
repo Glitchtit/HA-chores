@@ -19,6 +19,7 @@ EVENTS = {
     "owner_home":      {"lonely": -20, "content": 10, "restless": 5},
     "owner_left":      {"lonely": 10},
     "trip":            {"curious": -25, "restless": -30, "content": 10},
+    "painted":         {"content": 10, "restless": -10},
     "hobby_new":       {"curious": 10, "content": 5},
     "trick_learned":   {"content": 15},
     "wish_came_true":  {"content": 25, "curious": 10},
