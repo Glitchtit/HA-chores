@@ -9,10 +9,10 @@ import pet_paintings as pp
 import pets
 from tests.test_pet_brain import ALICE, BOB, NOON, ai, client  # noqa: F401  (fixtures)
 
-CAT = [{"kind": "oval", "colour": "orange", "x": 50, "y": 60, "w": 50, "h": 40},
-       {"kind": "line", "colour": "black", "points": [[20, 20], [40, 30]]},
-       {"kind": "fill", "colour": "red", "points": [[30, 40], [40, 20], [50, 40]]}]
-COVERED = CAT + [{"kind": "box", "colour": "white", "x": 50, "y": 50, "w": 100, "h": 100}]
+CAT = [{"kind": "oval", "colour": "#f58a1f", "x": 50, "y": 60, "w": 50, "h": 40},
+       {"kind": "line", "colour": "#2b2b2b", "points": [[20, 20], [40, 30]]},
+       {"kind": "fill", "colour": "#e23b3b", "points": [[30, 40], [40, 20], [50, 40]]}]
+COVERED = CAT + [{"kind": "box", "colour": "#ffffff", "x": 50, "y": 50, "w": 100, "h": 100}]
 TOP = pp.LEVELS[-1]
 
 
@@ -36,9 +36,12 @@ def _ask_for_cat(client, sender=BOB):
 
 @pytest.mark.parametrize("strokes", [
     None, "x", [], [None, 3, {}], COVERED,
-    [{"kind": "oval", "colour": "white", "x": 50, "y": 50, "w": 60, "h": 60}],
-    [{**CAT[0], "colour": '"/><script>'}], [{**CAT[0], "kind": "script"}], [{**CAT[0], "x": "1\"/>"}],
-    [{**CAT[0], "w": float("nan")}], [{"kind": "line", "colour": "red", "points": [[1, 2]]}],
+    [{"kind": "oval", "colour": "#ffffff", "x": 50, "y": 50, "w": 60, "h": 60}],
+    [{**CAT[0], "colour": '"/><script>'}], [{**CAT[0], "colour": '#f58a1f"/>'}], [{**CAT[0], "colour": "orange"}],
+    [{"kind": "box", "colour": "#2e7031", "x": 50, "y": 50, "w": 100, "h": 100}]  # green on green
+    + [{**s, "colour": c} for s, c in zip(CAT, ("#2e7031", "#2c6e2f", "#30742f"))],
+    [{**CAT[0], "kind": "script"}], [{**CAT[0], "x": "1\"/>"}],
+    [{**CAT[0], "w": float("nan")}], [{"kind": "line", "colour": "#e23b3b", "points": [[1, 2]]}],
 ])
 def test_unusable_strokes_are_no_painting(strokes):
     assert pp.clean(strokes, TOP) == []
@@ -49,6 +52,10 @@ def test_strokes_are_kept_on_the_paper_and_capped():
     assert got[0] == {**CAT[0], "x": 100}
     assert len(got) == TOP.strokes[1]
     assert "<script>" not in pp.svg("<script>", got, 5, 1)
+
+
+def test_paintings_with_colour_names_still_show():
+    assert 'fill="#2e7031"' in pp.svg("Old", [{**CAT[0], "colour": "dark green"}], 5, 1)
 
 
 def test_practice_allows_more_strokes_and_a_steadier_hand():
@@ -80,6 +87,9 @@ def test_painting_that_shows_nothing_is_tried_twice_and_owned_up_to(client, ai, 
     assert shown["painting_id"] is None and "spilled" in shown["text"]
     assert len(ai.sent) == 3
     assert pp.made(tmp_db, ALICE) == 0
+    ai.answer = {"reply": "Hi.", "draw": ""}
+    _ask_for_cat(client)
+    assert "spilled" not in ai.prompt  # or it would say it again
 
 
 def test_eggs_do_not_paint(client, ai):

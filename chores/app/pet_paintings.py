@@ -1,25 +1,31 @@
 """Paintings the pets make. No AI here: pet_brain.py asks the model for crayon
 strokes, this module checks them, stores them and turns them into an SVG. The
-model only ever picks from these shapes, colours and numbers.
+model only ever picks from these shapes, with a colour and numbers.
 
 A pet gets better by painting: each LEVEL allows more strokes and a steadier hand.
 """
 
 import math
+import re
 import sqlite3
 from collections import Counter
 from html import escape
 from typing import NamedTuple
 
+# The AI gives colours as #rrggbb: from a list of names it could not say "amber" or
+# "dark brown", was forced into "white" or "dark green", and painted all of it in that.
+_COLOUR = re.compile(r"#[0-9a-f]{6}")
+# Names in the paintings of 0.17.0
 COLOURS = {
     "red": "#e23b3b", "orange": "#f58a1f", "yellow": "#ffd23f", "green": "#4caf50",
     "dark green": "#2e7031", "light blue": "#8fd3f4", "blue": "#2f6fde", "purple": "#8e4ec6",
     "pink": "#f79ac0", "brown": "#8b5a2b", "black": "#2b2b2b", "grey": "#9aa0a6", "white": "#fffdf5",
 }
-PAPER = "white"
+PAPER = "#fffdf5"
 MAX_POINTS = 12
 GRID = 20                # the painting is checked on a GRID x GRID raster
 MIN_PAINTED = 0.03       # share of it that must stand out from the rest
+STANDS_OUT = 60          # difference in red, green and blue together
 WALL_KEY = "house_painting"
 FLOOR_SHOWN = 8          # the rest shows up as these are picked up
 
@@ -63,7 +69,8 @@ def schema(lv: Level) -> dict:
               "items": {"type": "array", "items": number, "minItems": 2, "maxItems": 2}}
 
     def shape(kind: str, **fields) -> dict:
-        fields = {"kind": {"const": kind}, "colour": {"type": "string", "enum": list(COLOURS)}, **fields}
+        fields = {"kind": {"const": kind},
+                  "colour": {"type": "string", "pattern": f"^{_COLOUR.pattern}$"}, **fields}
         return {"type": "object", "properties": fields, "required": list(fields)}
 
     box = {"x": number, "y": number, "w": number, "h": number}
@@ -78,7 +85,7 @@ def rules(lv: Level) -> str:
         " ones, so paint the background first, then the main thing, large and in the middle, then"
         " its details. Never finish with a stroke that covers everything."
         " oval and box: x,y is the centre, w,h the size. line: a crayon line through the points."
-        " fill: a filled shape with these corners."
+        " fill: a filled shape with these corners. colour: any colour, as #rrggbb."
         f" {lv.how} Use {lv.strokes[0]} to {lv.strokes[1]} strokes."
     )
 
@@ -94,7 +101,7 @@ def clean(value, lv: Level) -> list[dict]:
     strokes = []
     for s in value if isinstance(value, list) else []:
         try:
-            if s["colour"] not in COLOURS:
+            if not _COLOUR.fullmatch(s["colour"]):
                 continue
             stroke = {"kind": s["kind"], "colour": s["colour"]}
             if s["kind"] in ("oval", "box"):
@@ -141,13 +148,20 @@ def _shows_something(strokes: list[dict]) -> bool:
     for i in range(GRID * GRID):
         x, y = (i % GRID + 0.5) * 100 / GRID, (i // GRID + 0.5) * 100 / GRID
         cells[next((s["colour"] for s in reversed(strokes) if _covers(s, x, y)), PAPER)] += 1
-    return 1 - cells.most_common(1)[0][1] / GRID ** 2 >= MIN_PAINTED
+    most = _rgb(cells.most_common(1)[0][0])
+    painted = sum(n for colour, n in cells.items()
+                  if sum(abs(a - b) for a, b in zip(_rgb(colour), most)) > STANDS_OUT)
+    return painted / GRID ** 2 >= MIN_PAINTED
+
+
+def _rgb(colour: str) -> list[int]:
+    return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
 
 
 # ── As a picture ──────────────────────────────────────────────────────────────
 
 def _svg_shape(s: dict) -> str:
-    colour = COLOURS[s["colour"]]
+    colour = COLOURS.get(s["colour"], s["colour"])
     if s["kind"] == "oval":
         return f'<ellipse cx="{s["x"]}" cy="{s["y"]}" rx="{s["w"] / 2}" ry="{s["h"] / 2}" fill="{colour}"/>'
     if s["kind"] == "box":
@@ -167,7 +181,7 @@ def svg(title: str, strokes: list[dict], wobble: float, seed: int) -> str:
         '<filter id="hand" x="-10%" y="-10%" width="120%" height="120%">'
         f'<feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="{seed}"/>'
         f'<feDisplacementMap in="SourceGraphic" scale="{wobble}" xChannelSelector="R" yChannelSelector="G"/>'
-        f'</filter><rect width="100" height="100" fill="{COLOURS[PAPER]}"/>'
+        f'</filter><rect width="100" height="100" fill="{PAPER}"/>'
         f'<g filter="url(#hand)">{"".join(map(_svg_shape, strokes))}</g></svg>'
     )
 

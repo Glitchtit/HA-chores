@@ -1,3 +1,8 @@
+## 0.17.1
+
+- Pets no longer spill their paint so often: asked for some subjects, like a shelf of small things, they painted everything in one colour, so nothing showed. They now mix any colour they like, not just thirteen
+- A pet whose painting failed no longer repeats the excuse in its next reply
+
 ## 0.17.0
 
 - Pets paint! Ask one in the chat to draw something and the crayon painting shows in its reply. Now and then, at most once a day, a pet also paints something from its own life and shows it to its person in the chat

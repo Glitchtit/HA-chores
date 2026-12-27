@@ -91,6 +91,7 @@ TEMPERAMENTS = (
 
 # Under nginx's 120 s even when a chat has to wait for a thought to finish.
 AI_TIMEOUT = 50
+PAINT_SPILLED = " …Oh no, my paint spilled! Ask me again?"
 CHAT_SECONDS = 110           # a chat and the painting asked for in it, together
 TEMPERATURE = 0.6
 
@@ -1138,7 +1139,8 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
 
     history = [
         said(f"{m['name'] or 'Someone'}: {m['text']}", pictures.get(m["id"]))
-        if m["sender"] else {"role": "assistant", "content": m["text"]}
+        # without the excuse, or the pet copies it into its next reply
+        if m["sender"] else {"role": "assistant", "content": m["text"].replace(PAINT_SPILLED, "")}
         for m in recent
     ]
     situation = await _situation(conn, person_id, text)
@@ -1195,7 +1197,7 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
             painting_id = painting["id"]
         except (AiUnavailable, asyncio.TimeoutError) as e:
             logger.warning("Painting failed: %s", e)
-            reply += " …Oh no, my paint spilled! Ask me again?"
+            reply += PAINT_SPILLED
     message_id = conn.execute(
         "INSERT INTO pet_messages (person_id, sender, with_person, text) VALUES (?, ?, ?, ?)",
         (person_id, sender, sender, text),
