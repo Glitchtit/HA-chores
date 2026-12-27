@@ -315,6 +315,85 @@ class TestGenerateInstances:
             "SELECT 1 FROM chore_instances WHERE chore_id = 1 AND due_date = '2026-12-31'"
         ).fetchone() is None
 
+    def test_missed_chore_keeps_one_overdue_copy(self, tmp_db, monkeypatch):
+        """Instances exist a week ahead, so each night another one ages. A missed
+        daily chore must stay one overdue tile, buzzing phones only the first night."""
+        import scheduler
+
+        class FakeDate(date):
+            current = date(2026, 12, 21)
+
+            @classmethod
+            def today(cls):
+                return cls.current
+
+        monkeypatch.setattr(scheduler, "date", FakeDate)
+        tmp_db.execute(
+            "INSERT INTO chores (id, name, recurrence, active) VALUES (1, 'Dishes', 'daily', 1)"
+        )
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.a', 'A')")
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.b', 'B')")
+        tmp_db.commit()
+        scheduler.generate_instances(days_ahead=7)
+        scheduler.mark_overdue()
+
+        pushes = []
+        for day in range(1, 5):
+            FakeDate.current = date(2026, 12, 21) + timedelta(days=day)
+            scheduler.generate_instances(days_ahead=7)
+            _, targets = scheduler.mark_overdue()
+            pushes.append(sorted(t["person"] for t in targets))
+
+        assert pushes == [["person.a", "person.b"], [], [], []]
+        overdue = tmp_db.execute(
+            "SELECT due_date FROM chore_instances WHERE chore_id = 1 AND status = 'overdue'"
+        ).fetchall()
+        assert [r["due_date"] for r in overdue] == ["2026-12-21"]
+        assert tmp_db.execute(
+            "SELECT 1 FROM chore_instances WHERE chore_id = 1 AND status IN ('pending', 'claimed')"
+            " AND due_date < '2026-12-25'"
+        ).fetchone() is None
+
+    def test_existing_overdue_copies_collapse_to_oldest(self, tmp_db):
+        """Copies piled up by 0.15.7 are reduced to the oldest one."""
+        from scheduler import mark_overdue
+
+        tmp_db.execute(
+            "INSERT INTO chores (id, name, recurrence, active) VALUES (1, 'Dishes', 'daily', 1)"
+        )
+        for d in ("2020-01-03", "2020-01-01", "2020-01-02"):
+            tmp_db.execute(
+                "INSERT INTO chore_instances (chore_id, due_date, status) VALUES (1, ?, 'overdue')",
+                (d,),
+            )
+        tmp_db.commit()
+
+        count, targets = mark_overdue()
+
+        assert (count, targets) == (0, [])
+        rows = tmp_db.execute(
+            "SELECT due_date, status FROM chore_instances ORDER BY due_date"
+        ).fetchall()
+        assert [(r["due_date"], r["status"]) for r in rows] == [
+            ("2020-01-01", "overdue"), ("2020-01-02", "skipped"), ("2020-01-03", "skipped"),
+        ]
+
+    def test_one_off_chore_instances_all_turn_overdue(self, tmp_db):
+        """A chore without a schedule only has instances someone made by hand."""
+        from scheduler import mark_overdue
+
+        tmp_db.execute("INSERT INTO chores (id, name) VALUES (1, 'Windows')")
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, assigned_to, status)"
+            " VALUES (1, '2020-01-01', 'person.a', 'pending'), (1, '2020-01-01', 'person.b', 'pending')"
+        )
+        tmp_db.commit()
+
+        count, targets = mark_overdue()
+
+        assert count == 2
+        assert sorted(t["person"] for t in targets) == ["person.a", "person.b"]
+
     def test_invalid_recurrence_does_not_stop_other_chores(self, tmp_db, caplog):
         """A bad stored rule (legacy row) must not break scheduling for the rest."""
         import logging

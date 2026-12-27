@@ -206,50 +206,65 @@ def generate_instances(days_ahead: int = 7) -> int:
 
 
 def mark_overdue() -> int:
-    """Mark past-due pending/claimed instances as overdue. Returns count."""
+    """Mark past-due pending/claimed instances as overdue. Returns count.
+
+    A recurring chore keeps one overdue instance: the oldest open one from a
+    past day. The scheduler creates instances a week ahead, so a missed chore
+    would otherwise add an overdue copy every night; newer past copies are set
+    'skipped'. Notification targets cover only instances that turned overdue.
+    """
     conn = get_connection()
     today = date.today().isoformat()
 
-    # Collect assigned persons for overdue notifications before updating
-    about_to_be_overdue = conn.execute(
-        """SELECT ci.assigned_to, c.name as chore_name
+    past_open = conn.execute(
+        """SELECT ci.id, ci.chore_id, ci.status, ci.assigned_to,
+                  c.name as chore_name, c.recurrence
            FROM chore_instances ci
            JOIN chores c ON ci.chore_id = c.id
-           WHERE ci.status IN ('pending', 'claimed')
+           WHERE ci.status IN ('pending', 'claimed', 'overdue')
            AND ci.due_date < ?
-           AND ci.assigned_to IS NOT NULL""",
+           ORDER BY ci.due_date, ci.id""",
         (today,),
     ).fetchall()
 
-    # Collect unassigned overdue instances — notify all persons
-    unassigned_overdue = conn.execute(
-        """SELECT c.name as chore_name
-           FROM chore_instances ci
-           JOIN chores c ON ci.chore_id = c.id
-           WHERE ci.status IN ('pending', 'claimed')
-           AND ci.due_date < ?
-           AND ci.assigned_to IS NULL""",
-        (today,),
-    ).fetchall()
+    to_overdue = []
+    to_skip = []
+    kept_chores = set()
+    for r in past_open:
+        if r["recurrence"] is not None:
+            if r["chore_id"] in kept_chores:
+                to_skip.append(r)
+                continue
+            kept_chores.add(r["chore_id"])
+        if r["status"] != "overdue":
+            to_overdue.append(r)
 
-    all_persons = conn.execute("SELECT entity_id FROM persons").fetchall() if unassigned_overdue else []
-
-    cursor = conn.execute(
-        """UPDATE chore_instances
-           SET status = 'overdue'
-           WHERE status IN ('pending', 'claimed')
-           AND due_date < ?""",
-        (today,),
+    conn.executemany(
+        "UPDATE chore_instances SET status = 'skipped' WHERE id = ?",
+        [(r["id"],) for r in to_skip],
+    )
+    conn.executemany(
+        "UPDATE chore_instances SET status = 'overdue' WHERE id = ?",
+        [(r["id"],) for r in to_overdue],
     )
     conn.commit()
-    count = cursor.rowcount
+    count = len(to_overdue)
     if count > 0:
         logger.info("Marked %d instances as overdue", count)
+    if to_skip:
+        logger.info("Skipped %d older copies of chores already overdue", len(to_skip))
 
-    targets = [{"person": r["assigned_to"], "chore_name": r["chore_name"]} for r in about_to_be_overdue]
-    for inst in unassigned_overdue:
-        for p in all_persons:
-            targets.append({"person": p["entity_id"], "chore_name": inst["chore_name"]})
+    all_persons = []
+    if any(r["assigned_to"] is None for r in to_overdue):
+        all_persons = conn.execute("SELECT entity_id FROM persons").fetchall()
+
+    targets = []
+    for r in to_overdue:
+        if r["assigned_to"]:
+            targets.append({"person": r["assigned_to"], "chore_name": r["chore_name"]})
+        else:
+            for p in all_persons:
+                targets.append({"person": p["entity_id"], "chore_name": r["chore_name"]})
 
     return count, targets
 

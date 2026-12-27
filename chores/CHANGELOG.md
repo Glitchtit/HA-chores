@@ -1,3 +1,7 @@
+## 0.15.8
+
+- A chore nobody does stays one overdue tile instead of adding another every night, and phones are told it is overdue once, on the first night. Copies already piled up by 0.15.7 are cleared, keeping the oldest
+
 ## 0.15.7
 
 - A chore nobody did stays on the list after midnight and turns overdue, so the overdue alert and sensor see it
