@@ -475,3 +475,22 @@ def test_iso_dates_still_kept_apart(ai, tmp_db):
     pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d1}.", "date": None}])
     pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment on {d2}.", "date": None}])
     assert len(_memory_rows(tmp_db)) == 2
+
+
+def test_a_changed_time_on_the_same_day_is_a_new_memory(ai, tmp_db):
+    # Both hours are above 12, so at most one of them can be the date's own day number.
+    d = date.today() + timedelta(days=3)
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment at 15 on {_spoken(d)}.",
+                                        "importance": 4, "date": d.isoformat()}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice has a dentist appointment moved to 14 on {_spoken(d)}.",
+                                        "importance": 4, "date": d.isoformat()}])
+    assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)
+
+
+def test_a_changed_amount_on_the_same_day_is_a_new_memory(ai, tmp_db):
+    d = date.today() + timedelta(days=3)
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice needs to buy 3 birthday candles.",
+                                        "importance": 4, "date": d.isoformat()}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": "Alice needs to buy 40 birthday candles.",
+                                        "importance": 4, "date": d.isoformat()}])
+    assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)

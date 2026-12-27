@@ -1,12 +1,26 @@
 """Chores – Notification dispatch via Home Assistant."""
 
 from __future__ import annotations
+import datetime
 import json
 import logging
 
 from ha_client import send_notification
 
 logger = logging.getLogger(__name__)
+
+
+def _format_date(value: str) -> str:
+    """Render an ISO date (or ISO timestamp) as ``DD/MM/YYYY``.
+
+    Anything that is not a parseable date — empty, non-string, garbage — is
+    returned unchanged so a notification never shows a half-formatted date.
+    """
+    try:
+        d = datetime.date.fromisoformat(value[:10])
+    except (ValueError, TypeError):
+        return value
+    return d.strftime("%d/%m/%Y")
 
 
 def get_notif_config(key: str, default: dict, person_entity_id: str | None = None) -> dict:
@@ -41,7 +55,7 @@ async def notify_chore_assigned(person_entity_id: str, chore_name: str, due_date
     await send_notification(
         person_entity_id,
         title="🧹 New Chore Assigned",
-        message=f"{chore_name} has been assigned to you! Due {due_date}",
+        message=f"{chore_name} has been assigned to you! Due {_format_date(due_date)}",
     )
 
 
@@ -142,5 +156,5 @@ async def notify_chore_reminder(person_entity_id: str, chore_name: str, due_date
     await send_notification(
         person_entity_id,
         title="🔔 Chore Reminder",
-        message=f"Don't forget: {chore_name} is due {timing} ({due_date})",
+        message=f"Don't forget: {chore_name} is due {timing} ({_format_date(due_date)})",
     )

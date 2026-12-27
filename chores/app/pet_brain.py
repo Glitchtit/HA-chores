@@ -213,6 +213,12 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+", re.sub(r"\d{4}-\d{2}-\d{2}", " ", text)))
 
 
+def _date_numbers(day: str) -> set[str]:
+    # The numbers an ISO date spells out, so they are not taken for a changed time or amount.
+    year, month, d = day.split("-")
+    return {year, month, d, str(int(month)), str(int(d))}
+
+
 def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") -> None:
     """Store what the AI wants to keep, then drop the least important overflow."""
     for item in _list(items)[:3]:
@@ -231,8 +237,13 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
         for k in conn.execute("SELECT id, text, on_date FROM pet_memories WHERE person_id = ?",
                               (person_id,)):
             known_days = _days_in(k["text"]) | ({k["on_date"]} - {None})
-            if (_same(words, _words(k["text"])) and (numbers == _numbers(k["text"])
-                    or (on_date and on_date in known_days))
+            if on_date and on_date in known_days:
+                # The same day: only a changed time or amount makes this another fact.
+                same_numbers = (numbers - _date_numbers(on_date)
+                                == _numbers(k["text"]) - _date_numbers(on_date))
+            else:
+                same_numbers = numbers == _numbers(k["text"])
+            if (_same(words, _words(k["text"])) and same_numbers
                     and _days_in(text) <= known_days
                     and (not on_date or not known_days or on_date in known_days)):
                 repeated = k
