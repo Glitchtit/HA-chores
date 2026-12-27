@@ -299,9 +299,25 @@ def test_wanted_chore_gives_extra_happiness_once(client, tmp_db):
     _seed_chore(tmp_db)
     tmp_db.execute("UPDATE pet_states SET happiness = 10")
     _set_want(tmp_db, "chore", "dishes")
-    assert _complete(client, tmp_db, BOB)[1]["pet_delta"] == 7
     assert _complete(client, tmp_db, ALICE)[1]["pet_delta"] == 17
     assert _complete(client, tmp_db, ALICE)[1]["pet_delta"] == 7
+
+
+def test_anyone_can_do_the_wanted_chore(client, tmp_db):
+    _seed_chore(tmp_db)
+    happiness = lambda: tmp_db.execute(
+        "SELECT happiness FROM pet_states WHERE person_id = ?", (ALICE,)).fetchone()[0]
+    tmp_db.execute("UPDATE pet_states SET happiness = 10")
+    _set_want(tmp_db, "chore", "laundry")
+    _complete(client, tmp_db, BOB)  # dishes: not what the pet wished for
+    assert (happiness(), pets.mind_row(tmp_db, ALICE)["want_kind"]) == (10, "chore")
+
+    _set_want(tmp_db, "chore", "dishes")
+    iid, result = _complete(client, tmp_db, BOB)
+    assert result["pet_delta"] == 7  # the bonus goes to the pet that wished
+    assert (happiness(), pets.mind_row(tmp_db, ALICE)["want_kind"]) == (20, None)
+    assert client.post(f"/api/assignments/{iid}/undo", json={}).status_code == 200
+    assert happiness() == 10
 
 
 def test_bought_item_fulfils_the_want(client, tmp_db):

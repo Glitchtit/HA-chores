@@ -222,6 +222,22 @@ def fulfil_want(
     return cur.rowcount > 0
 
 
+def grant_others_chore_want(conn: sqlite3.Connection, completed_by: str, category: str) -> None:
+    """A pet wishes for somebody to do a chore, so anyone in the house can grant it."""
+    for r in conn.execute(
+        """SELECT person_id FROM pet_minds
+           WHERE want_kind = 'chore' AND want_target = ? AND person_id != ?""",
+        (category, completed_by),
+    ).fetchall():
+        conn.execute(
+            """UPDATE pet_states
+               SET happiness = MIN(100, happiness + ?), last_bump_at = CURRENT_TIMESTAMP
+               WHERE person_id = ?""",
+            (HAPPINESS_WANT_BONUS, r["person_id"]),
+        )
+        fulfil_want(conn, r["person_id"], "chore", category)
+
+
 def _want_hint(conn: sqlite3.Connection, mind: sqlite3.Row) -> str | None:
     """How to grant the want; the pet's own words can be too poetic to tell."""
     if mind["want_kind"] == "chat":

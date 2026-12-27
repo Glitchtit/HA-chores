@@ -1,3 +1,7 @@
+## 0.17.2
+
+- A pet that wishes for a chore gets its wish when anyone in the house does it, not only its own person. The wish often said "someone", but nobody else's chores counted
+
 ## 0.17.1
 
 - Pets no longer spill their paint so often: asked for some subjects, like a shelf of small things, they painted everything in one colour, so nothing showed. They now mix any colour they like, not just thirteen

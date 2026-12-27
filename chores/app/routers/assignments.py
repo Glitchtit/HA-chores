@@ -236,6 +236,7 @@ def apply_completion(
             conn, completed_by, was_overdue=was_overdue, wanted=wanted
         )
         pet_delta = new_happiness - prev_happiness
+        pets.grant_others_chore_want(conn, completed_by, chore_category or "other")
     except Exception as e:
         logger.warning("Failed to bump pet happiness: %s", e)
         new_happiness = None

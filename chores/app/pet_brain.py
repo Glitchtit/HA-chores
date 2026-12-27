@@ -514,7 +514,7 @@ def _want_options(conn: sqlite3.Connection, person_id: str) -> dict[tuple[str, s
     options = {("chat", ""): "that somebody chats with you"}
     for r in conn.execute("SELECT DISTINCT category FROM chores WHERE active = 1"):
         if r["category"] in pets.CATEGORIES and r["category"] != "other":
-            options[("chore", r["category"])] = f"that your person does a {r['category']} chore"
+            options[("chore", r["category"])] = f"that somebody does a {r['category']} chore"
     for r in conn.execute(
         """SELECT id, name, slot FROM cosmetics
            WHERE hidden = 0 AND unlock_type = 'shop'
