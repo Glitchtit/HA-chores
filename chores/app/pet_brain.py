@@ -9,6 +9,7 @@ on Home Assistant. Every answer is checked before it is stored.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import random
@@ -48,6 +49,7 @@ MAX_MEMORIES = 200
 MEMORIES_IN_PROMPT = 20
 MAX_FORGET_PER_NIGHT = 10
 CHAT_HISTORY = 12
+PICTURES_IN_PROMPT = 4       # earlier ones, shown again so they can be asked about
 
 # Exploring: about once a day, between these hours, for a while
 EXPLORE_HOURS = range(9, 19)
@@ -100,7 +102,7 @@ class AiUnavailable(Exception):
 
 # ── AI server ─────────────────────────────────────────────────────────────────
 
-async def _loaded_model(client: httpx.AsyncClient, url: str) -> str:
+async def _loaded_model(client: httpx.AsyncClient, url: str) -> dict:
     """The model the server has in memory. Naming any other would make it swap
     models for everyone, or fill a GPU somebody emptied on purpose."""
     resp = await client.get(f"{url}/v1/models")
@@ -108,8 +110,26 @@ async def _loaded_model(client: httpx.AsyncClient, url: str) -> str:
     for model in resp.json()["data"]:
         # Only a server that can switch models reports a status.
         if (model.get("status") or {}).get("value", "loaded") == "loaded":
-            return model["id"]
+            return model
     raise AiUnavailable("no model is loaded")
+
+
+def _picture(jpeg: bytes) -> dict:
+    return {"type": "image_url",
+            "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}
+
+
+def _for_model(messages: list[dict], model: dict) -> list[dict]:
+    """The messages, without pictures when the model says it can't see: it would
+    refuse the whole request, also when the picture is only in the history."""
+    if "image" in (model.get("architecture") or {}).get("input_modalities", ["image"]):
+        return messages
+    unseen = {"type": "text", "text": "[a picture, but you cannot see pictures right now]"}
+    return [
+        m if isinstance(m["content"], str) else
+        {**m, "content": [unseen if p["type"] == "image_url" else p for p in m["content"]]}
+        for m in messages
+    ]
 
 
 async def _ask(messages: list[dict], properties: dict, *, reason: bool = False) -> dict:
@@ -120,9 +140,10 @@ async def _ask(messages: list[dict], properties: dict, *, reason: bool = False) 
     schema = {"type": "object", "properties": properties, "required": list(properties)}
     try:
         async with _ai_lock, httpx.AsyncClient(timeout=AI_TIMEOUT) as client:
+            model = await _loaded_model(client, url)
             resp = await client.post(f"{url}/v1/chat/completions", json={
-                "model": await _loaded_model(client, url),
-                "messages": messages,
+                "model": model["id"],
+                "messages": _for_model(messages, model),
                 "max_tokens": 3000 if reason else 600,
                 # At the server's 1.0 it mixes up dates and slips into Chinese.
                 "temperature": TEMPERATURE,
@@ -423,7 +444,11 @@ def _recent_chat(conn: sqlite3.Connection, person_id: str, with_person: str | No
                  limit: int = CHAT_HISTORY) -> list[sqlite3.Row]:
     """The pet's latest lines with everyone, or with one person only."""
     rows = conn.execute(
-        """SELECT m.sender, m.text, p.name FROM pet_messages m
+        """SELECT m.id, m.sender, p.name,
+                  TRIM(m.text || CASE WHEN EXISTS (
+                      SELECT 1 FROM pet_message_images i WHERE i.message_id = m.id)
+                  THEN ' [sent a picture]' ELSE '' END) AS text
+           FROM pet_messages m
            LEFT JOIN persons p ON p.entity_id = m.sender
            WHERE m.person_id = ? AND (? IS NULL OR m.with_person = ?)
            ORDER BY m.id DESC LIMIT ?""",
@@ -1030,14 +1055,28 @@ async def life_loop() -> None:
 
 # ── Chat ──────────────────────────────────────────────────────────────────────
 
-async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str) -> str:
-    """Answer one message. Nothing is stored unless the AI answered, so a
+async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
+               images: list[bytes] = ()) -> str:
+    """Answer one message, with any JPEG pictures sent along. Nothing is stored unless the AI answered, so a
     failed message can simply be sent again."""
     _, sender_name = _names(conn, sender)
+    recent = _recent_chat(conn, person_id, sender)
+    pictures: dict[int, list[bytes]] = {}
+    for row in conn.execute(
+        f"""SELECT message_id, data FROM pet_message_images
+            WHERE message_id IN ({','.join('?' * len(recent))}) ORDER BY id DESC LIMIT ?""",
+        (*(m["id"] for m in recent), PICTURES_IN_PROMPT),
+    ):
+        pictures.setdefault(row["message_id"], []).insert(0, row["data"])
+
+    def said(line: str, jpegs) -> dict:
+        return {"role": "user", "content": [
+            {"type": "text", "text": line}, *map(_picture, jpegs)] if jpegs else line}
+
     history = [
-        {"role": "user", "content": f"{m['name'] or 'Someone'}: {m['text']}"}
+        said(f"{m['name'] or 'Someone'}: {m['text']}", pictures.get(m["id"]))
         if m["sender"] else {"role": "assistant", "content": m["text"]}
-        for m in _recent_chat(conn, person_id, sender)
+        for m in recent
     ]
     situation = await _situation(conn, person_id, text)
     fields = {"reply": _STR, "remember": _REMEMBER}
@@ -1061,21 +1100,25 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str)
         fields["hobby"] = {"type": "string", "enum": ["none", *hobby_ids]}
         rules.append(f"hobby: only when this latest message from {sender_name} is about one of"
                      f" your hobbies, its id: {', '.join(hobby_ids)}. Otherwise none.")
+    if images:
+        rules.append("They sent you a picture: look at it, and react to what is really in it.")
     answer = await _ask(
         [{"role": "system", "content":
             f"{_persona(conn, person_id)}\n\n{situation}\n\n"
             f"You are chatting with {sender_name}.\n" + "\n".join(rules)},
          *history,
-         {"role": "user", "content": f"{sender_name}: {text}"}],
+         said(f"{sender_name}: {text or '[sent a picture]'}", images)],
         fields,
     )
     reply = _text(answer.get("reply"), 800)
     if not reply:
         raise AiUnavailable("no reply in the answer")
-    conn.execute(
+    message_id = conn.execute(
         "INSERT INTO pet_messages (person_id, sender, with_person, text) VALUES (?, ?, ?, ?)",
         (person_id, sender, sender, text),
-    )
+    ).lastrowid
+    conn.executemany("INSERT INTO pet_message_images (message_id, data) VALUES (?, ?)",
+                     [(message_id, jpeg) for jpeg in images])
     # The sender is reading along, so the reply is not unread.
     conn.execute(
         """INSERT INTO pet_messages (person_id, with_person, text, seen_at)

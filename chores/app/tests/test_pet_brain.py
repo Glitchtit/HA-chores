@@ -1,6 +1,7 @@
 """Tests for the living pets: thoughts, wants, memory, chat. The AI is faked."""
 
 import asyncio
+import base64
 import json
 import os
 import time
@@ -354,6 +355,48 @@ def test_chat_stores_both_sides_and_remembers_who_said_it(client, ai, tmp_db):
     assert client.get(f"/api/pets/{ALICE}/memories").json() == []
 
 
+JPEG = b"\xff\xd8\xff\xe0 a small photo"
+PHOTO = "data:image/jpeg;base64," + base64.b64encode(JPEG).decode()
+
+
+def _send_photo(client, text=""):
+    return client.post(f"/api/pets/{ALICE}/messages",
+                       json={"sender": BOB, "text": text, "images": [PHOTO]})
+
+
+def test_chat_picture_is_seen_stored_and_shown_again(client, ai):
+    ai.answer = {"reply": "A cake!", "remember": []}
+    assert _send_photo(client).status_code == 200  # a picture needs no text
+    assert ai.sent[-1]["messages"][-1]["content"][1]["image_url"]["url"] == PHOTO
+
+    log = client.get(f"/api/pets/{ALICE}/messages", params={"viewer": BOB}).json()
+    assert [(m["text"], len(m["images"])) for m in log] == [("", 1), ("A cake!", 0)]
+    path = f"messages/images/{log[0]['images'][0]}"
+    got = client.get(f"/api/pets/{ALICE}/{path}")
+    assert (got.content, got.headers["content-type"]) == (JPEG, "image/jpeg")
+    assert client.get(f"/api/pets/{BOB}/{path}").status_code == 404
+
+    # A follow-up question can be about it, and other prompts know there was one.
+    client.post(f"/api/pets/{ALICE}/messages", json={"sender": BOB, "text": "what colour?"})
+    assert PHOTO in ai.prompt and "Bob: [sent a picture]" in ai.prompt
+
+
+def test_only_the_latest_pictures_are_shown_again(client, ai, monkeypatch):
+    monkeypatch.setattr(pet_brain, "PICTURES_IN_PROMPT", 1)
+    ai.answer = {"reply": "Nice!", "remember": []}
+    for text in ("first", "second", "third"):
+        _send_photo(client, text)
+    shown = [m["content"][0]["text"] for m in ai.sent[-1]["messages"] if isinstance(m["content"], list)]
+    assert shown == ["Bob: second [sent a picture]", "Bob: third"]
+
+
+def test_a_model_that_cannot_see_is_not_sent_pictures(client, ai):
+    ai.models[0]["architecture"] = {"input_modalities": ["text"]}
+    ai.answer = {"reply": "I can't see it!", "remember": []}
+    assert _send_photo(client, "look").status_code == 200
+    assert "image_url" not in ai.prompt and "cannot see pictures" in ai.prompt
+
+
 def test_chat_when_ai_is_down_keeps_nothing(client, ai):
     ai.down = True
     resp = client.post(f"/api/pets/{ALICE}/messages", json={"sender": ALICE, "text": "hey"})
@@ -366,6 +409,9 @@ def test_chat_when_ai_is_down_keeps_nothing(client, ai):
     (ALICE, {"sender": "person.nobody", "text": "hey"}, 404),
     (ALICE, {"sender": ALICE, "text": "   "}, 422),
     (ALICE, {"sender": ALICE, "text": "x" * 501}, 422),
+    (ALICE, {"sender": ALICE, "images": ["data:image/svg+xml;base64,PHN2Zz4="]}, 422),
+    (ALICE, {"sender": ALICE, "images": ["data:image/jpeg;base64,PHN2Zz4="]}, 422),
+    (ALICE, {"sender": ALICE, "images": ["data:image/jpeg;base64,/9j/"] * 5}, 422),
 ])
 def test_chat_rejects_bad_input(client, ai, pet, body, status):
     assert client.post(f"/api/pets/{pet}/messages", json=body).status_code == status

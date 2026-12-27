@@ -93,8 +93,10 @@ export const saveLayout = (layout) => api.put('/pets/layout', layout).then(r => 
 export const deleteLayout = () => api.delete('/pets/layout').then(r => r.data);
 export const getPetMessages = (entityId, viewer) =>
   api.get(`/pets/${entityId}/messages`, { params: { viewer } }).then(r => r.data);
-export const sendPetMessage = (entityId, sender, text) =>
-  api.post(`/pets/${entityId}/messages`, { sender, text }).then(r => r.data);
+export const sendPetMessage = (entityId, sender, text, images = []) =>
+  api.post(`/pets/${entityId}/messages`, { sender, text, images }).then(r => r.data);
+export const petImageUrl = (entityId, imageId) =>
+  `${INGRESS_PATH}/api/pets/${entityId}/messages/images/${imageId}`;
 export const markPetMessagesSeen = (entityId) =>
   api.put(`/pets/${entityId}/messages/seen`).then(r => r.data);
 export const petHobbyDone = (entityId, hobbyId) =>

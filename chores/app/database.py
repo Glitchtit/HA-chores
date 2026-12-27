@@ -214,6 +214,17 @@ CREATE TABLE IF NOT EXISTS pet_messages (
 CREATE INDEX IF NOT EXISTS idx_pet_messages_person
     ON pet_messages(person_id, id);
 
+-- Pictures sent with a chat message, as JPEG (the browser shrinks them first).
+-- shortcut: kept forever like the messages, prune once backups grow too big
+CREATE TABLE IF NOT EXISTS pet_message_images (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id  INTEGER NOT NULL REFERENCES pet_messages(id) ON DELETE CASCADE,
+    data        BLOB    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pet_message_images_message
+    ON pet_message_images(message_id);
+
 -- v0.13.0: what the pets do with their lives (pet_world.py)
 CREATE TABLE IF NOT EXISTS pet_journal (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

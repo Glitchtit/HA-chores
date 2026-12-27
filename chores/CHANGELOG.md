@@ -1,3 +1,7 @@
+## 0.16.0
+
+- Send pictures to a pet in the chat: tap 📎 to take a photo or pick one on your phone, or paste or drop one in the browser. Up to four per message, with or without text. The pet sees them if the model on your AI server can
+
 ## 0.15.9
 
 - Phone notifications show due dates as DD/MM/YYYY, like the app

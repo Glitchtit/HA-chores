@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api';
+import { toJpeg } from '../utils/picture';
+
+const MAX_IMAGES = 4;
 
 /* Chat with one pet, plus what it is like and what it remembers.
  * `pet` is an entry of the household view, `onChange` reloads that view. */
@@ -10,9 +13,11 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   const [memories, setMemories] = useState([]);
   const [life, setLife] = useState(null); // journal, keepsakes, tricks, places, friends
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(null); // the text on its way to the pet
+  const [images, setImages] = useState([]); // JPEG data URLs waiting to be sent
+  const [sending, setSending] = useState(null); // { text, images } on its way to the pet
   const [error, setError] = useState('');
   const logRef = useRef(null);
+  const fileRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -41,19 +46,33 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages, sending]);
 
+  // Returns whether there were any pictures among the files
+  const attach = (files) => {
+    const pictures = [...files].filter(f => f.type.startsWith('image/'));
+    if (!pictures.length) return false;
+    setError(images.length + pictures.length > MAX_IMAGES
+      ? `You can send ${MAX_IMAGES} pictures at a time.` : '');
+    Promise.all(pictures.slice(0, MAX_IMAGES - images.length).map(toJpeg))
+      .then(added => setImages(prev => [...prev, ...added].slice(0, MAX_IMAGES)))
+      .catch(() => setError('Could not read that picture.'));
+    return true;
+  };
+
   const send = async (e) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !images.length) || sending) return;
     setError('');
     setDraft('');
-    setSending(text);
+    setImages([]);
+    setSending({ text, images });
     try {
-      await api.sendPetMessage(petId, activePerson, text);
+      await api.sendPetMessage(petId, activePerson, text, images);
       await load();
       onChange();
     } catch (err) {
       setDraft(text);
+      setImages(images);
       setError(err.response?.status === 503
         ? `${petName} is napping. Try again in a moment.`
         : 'Could not send the message.');
@@ -71,11 +90,16 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
     }
   };
 
-  const bubble = (key, mine, who, text) => (
+  const bubble = (key, mine, who, text, pictures = []) => (
     <div key={key} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
       <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm break-words ${
         mine ? 'bg-blue-900/60 text-blue-100' : 'bg-gray-700 text-gray-100'}`}>
         {who && <div className="text-[10px] text-gray-400">{who}</div>}
+        {pictures.map((src, i) => (
+          // fixed height, so the log can scroll to the end before they load
+          <img key={i} src={src} alt="Sent picture"
+               className="h-40 max-w-full object-contain rounded-lg my-1" />
+        ))}
         {text}
       </div>
     </div>
@@ -83,7 +107,9 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
   return (
     <>
-      <div className="bg-gray-800 rounded-lg p-4 space-y-3">
+      <div className="bg-gray-800 rounded-lg p-4 space-y-3"
+           onDragOver={e => e.preventDefault()}
+           onDrop={e => { e.preventDefault(); if (activePerson) attach(e.dataTransfer.files); }}>
         <div ref={logRef} role="log" aria-label={`Chat with ${petName}`}
              className="h-[45vh] overflow-y-auto space-y-2">
           {messages.length === 0 && !sending && (
@@ -94,16 +120,42 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             m.sender && m.sender === activePerson,
             m.sender === activePerson ? null : m.sender ? (m.sender_name || 'Someone') : petName,
             m.text,
+            m.images.map(id => api.petImageUrl(petId, id)),
           ))}
-          {sending && bubble('sending', true, null, sending)}
+          {sending && bubble('sending', true, null, sending.text, sending.images)}
           {sending && bubble('typing', false, petName, <span className="animate-pulse">…</span>)}
         </div>
 
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
 
+        {images.length > 0 && (
+          <ul className="flex flex-wrap gap-2">
+            {images.map((src, i) => (
+              <li key={i} className="relative">
+                <img src={src} alt={`Picture ${i + 1} to send`} className="h-16 w-16 object-cover rounded-lg" />
+                <button type="button" aria-label={`Remove picture ${i + 1}`}
+                        onClick={() => setImages(prev => prev.filter((_, j) => j !== i))}
+                        className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-gray-900 text-gray-300 hover:text-red-300 text-xs">
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {activePerson ? (
           <form onSubmit={send} className="flex gap-2">
+            {/* No `capture`: phones then offer both the camera and the gallery */}
+            <input ref={fileRef} type="file" accept="image/*" multiple hidden
+                   onChange={e => { attach(e.target.files); e.target.value = ''; }} />
+            <button type="button" onClick={() => fileRef.current.click()}
+                    disabled={images.length >= MAX_IMAGES}
+                    aria-label="Attach pictures" title="Attach pictures"
+                    className="bg-gray-700 hover:bg-gray-600 disabled:opacity-40 rounded-xl px-3 py-2 text-sm">
+              📎
+            </button>
             <input
+              onPaste={e => { if (attach(e.clipboardData.files)) e.preventDefault(); }}
               value={draft}
               onChange={e => setDraft(e.target.value)}
               maxLength={500}
@@ -111,7 +163,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
               placeholder={`Talk to ${petName}…`}
               className="flex-1 min-w-0 bg-gray-700 border border-gray-600 focus:border-orange-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
             />
-            <button type="submit" disabled={!draft.trim() || !!sending}
+            <button type="submit" disabled={(!draft.trim() && !images.length) || !!sending}
                     className="bg-orange-500 hover:bg-orange-400 disabled:opacity-40 text-white rounded-xl px-4 py-2 text-sm">
               Send
             </button>

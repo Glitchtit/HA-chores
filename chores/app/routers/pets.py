@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 import asyncio
@@ -190,7 +191,20 @@ async def set_pet_name(person_id: str, body: PetNameUpdate):
 
 class PetChat(BaseModel):
     sender: str
-    text: str = Field(min_length=1, max_length=500)
+    text: str = Field(default="", max_length=500)
+    # JPEG data URLs; four of these fit in nginx's 10 MB
+    images: list[Annotated[str, Field(max_length=2_000_000)]] = Field(default=[], max_length=4)
+
+
+def _jpeg(data_url: str) -> bytes:
+    head, _, data = data_url.partition(",")
+    try:
+        jpeg = base64.b64decode(data, validate=True)
+    except ValueError:
+        jpeg = b""
+    if head != "data:image/jpeg;base64" or not jpeg.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(422, "Pictures must be JPEG")
+    return jpeg
 
 
 def _require_person(conn, person_id: str) -> None:
@@ -204,12 +218,27 @@ def _require_person(conn, person_id: str) -> None:
 async def list_pet_messages(person_id: str, viewer: str | None = None):
     """The latest 100 lines between this pet and the viewer, oldest first."""
     rows = get_connection().execute(
-        """SELECT m.id, m.sender, p.name AS sender_name, m.text, m.created_at
+        """SELECT m.id, m.sender, p.name AS sender_name, m.text, m.created_at,
+                  (SELECT json_group_array(i.id) FROM pet_message_images i
+                   WHERE i.message_id = m.id) AS images
            FROM pet_messages m LEFT JOIN persons p ON p.entity_id = m.sender
            WHERE m.person_id = ? AND m.with_person = ? ORDER BY m.id DESC LIMIT 100""",
         (person_id, viewer),
     ).fetchall()
-    return [dict(r) for r in reversed(rows)]
+    return [{**dict(r), "images": json.loads(r["images"])} for r in reversed(rows)]
+
+
+@router.get("/{person_id}/messages/images/{image_id}")
+async def get_pet_message_image(person_id: str, image_id: int):
+    row = get_connection().execute(
+        """SELECT i.data FROM pet_message_images i JOIN pet_messages m ON m.id = i.message_id
+           WHERE i.id = ? AND m.person_id = ?""",
+        (image_id, person_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Picture not found")
+    return Response(row["data"], media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 @router.post("/{person_id}/messages")
@@ -219,10 +248,11 @@ async def send_pet_message(person_id: str, body: PetChat):
     _require_person(conn, person_id)
     _require_person(conn, body.sender)
     text = body.text.strip()
-    if not text:
+    images = [_jpeg(i) for i in body.images]
+    if not text and not images:
         raise HTTPException(422, "Write something first")
     try:
-        return {"reply": await pet_brain.chat(conn, person_id, body.sender, text)}
+        return {"reply": await pet_brain.chat(conn, person_id, body.sender, text, images)}
     except pet_brain.AiUnavailable as e:
         logger.warning("Pet chat failed: %s", e)
         raise HTTPException(503, "The pet is napping. Try again in a moment.")
