@@ -1,3 +1,8 @@
+## 0.15.9
+
+- Phone notifications show due dates as DD/MM/YYYY, like the app
+- A pet told that an appointment moved to another time, or that an amount changed, on the same day remembers the change instead of keeping only the first version
+
 ## 0.15.8
 
 - A chore nobody does stays one overdue tile instead of adding another every night, and phones are told it is overdue once, on the first night. Copies already piled up by 0.15.7 are cleared, keeping the oldest
