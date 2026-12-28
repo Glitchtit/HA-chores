@@ -265,8 +265,10 @@ def remember(conn: sqlite3.Connection, person_id: str, items, source: str = "") 
             known_days = _days_in(k["text"]) | ({k["on_date"]} - {None})
             if on_date and on_date in known_days:
                 # The same day: only a changed time or amount makes this another fact.
-                same_numbers = (numbers - _date_numbers(on_date)
-                                == _numbers(k["text"]) - _date_numbers(on_date))
+                dn = _date_numbers(on_date)
+                a, b = numbers, _numbers(k["text"])
+                # Only the date written out on one side counts as the same numbers.
+                same_numbers = (a ^ b) <= dn and not (a - b and b - a)
             else:
                 same_numbers = numbers == _numbers(k["text"])
             if (_same(words, _words(k["text"])) and same_numbers
