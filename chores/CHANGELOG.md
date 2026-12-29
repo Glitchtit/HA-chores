@@ -1,3 +1,7 @@
+## 0.17.3
+
+- Pets no longer mix up which day things happen. They saw older chat lines without a date, so "tomorrow" said yesterday became a day too late in their chat, messages and memories. They now see which day each part of the chat is from
+
 ## 0.17.2
 
 - A pet that wishes for a chore gets its wish when anyone in the house does it, not only its own person. The wish often said "someone", but nobody else's chores counted
