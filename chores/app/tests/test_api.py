@@ -245,6 +245,27 @@ class TestAssignments:
         assert row["status"] == "overdue"
         assert row["assigned_to"] == "person.test"
 
+    @pytest.mark.parametrize("recurrence", [None, ""])
+    def test_one_off_chore_keeps_every_manual_instance_overdue(self, client, tmp_db, recurrence):
+        """An empty recurrence is a one-off too: every past instance turns overdue."""
+        body = {"name": "Fix fence"}
+        if recurrence is not None:
+            body["recurrence"] = recurrence
+        chore = client.post("/api/chores/", json=body).json()
+        for days in (3, 2):
+            resp = client.post("/api/assignments/", json={
+                "chore_id": chore["id"],
+                "due_date": (date.today() - timedelta(days=days)).isoformat(),
+            })
+            assert resp.status_code == 201, resp.text
+
+        from scheduler import mark_overdue
+        mark_overdue()
+
+        statuses = [r[0] for r in tmp_db.execute(
+            "SELECT status FROM chore_instances WHERE chore_id = ? ORDER BY id", (chore["id"],))]
+        assert statuses == ["overdue", "overdue"]
+
 
 class TestGamification:
     def test_leaderboard(self, client, tmp_db):

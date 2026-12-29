@@ -1,3 +1,8 @@
+## 0.18.1
+
+- A pet no longer forgets a plan whose amount happens to match the day's date: on the 28th, "buy 12 candles" and then "buy 28 candles" both stay remembered
+- A one-off chore saved with an empty repeat setting (from an automation or Assist) keeps all of its missed copies overdue; before, only the oldest stayed overdue and the rest were skipped
+
 ## 0.18.0
 
 - A pet's wish came true: a jar for bubbles that never pop stands on the bookcase in the house. Every few evenings a pet catches the day in a bubble, with what it lived through and what the pets said to each other. Tap the jar to open them

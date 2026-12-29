@@ -559,6 +559,18 @@ def test_a_changed_amount_on_the_same_day_is_a_new_memory(ai, tmp_db):
     assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)
 
 
+def test_an_amount_matching_the_date_is_a_new_memory(ai, tmp_db):
+    # Two amounts, each of them the number written out in today's date.
+    today = date.today()
+    if today.month == today.day:
+        pytest.skip("the month and the day are the same number today")
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice will buy {today.month} candles",
+                                        "importance": 4, "date": today.isoformat()}])
+    pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice will buy {today.day} candles",
+                                        "importance": 4, "date": today.isoformat()}])
+    assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)
+
+
 # ── Which day a chat line was said ───────────────────────────────────────────
 
 def _said(conn, days_ago, sender, text):
