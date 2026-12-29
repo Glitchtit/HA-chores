@@ -74,6 +74,13 @@ def test_invent_makes_no_wishes_in_hobbies_mode(ai, tmp_db, tmp_path, monkeypatc
     assert pw.open_wishes(tmp_db) == []
 
 
+def test_invent_ignores_a_wish_without_words(ai, tmp_db):
+    _grown(tmp_db, ALICE)
+    ai.answer = {"kind": "wish", "wish": ",", "buildable": True, "same_as": 0}
+    asyncio.run(pet_brain.invent(tmp_db, ALICE, TODAY))
+    assert pw.known_wishes(tmp_db) == []
+
+
 def test_invent_makes_a_wish(ai, tmp_db):
     _grown(tmp_db, ALICE, BOB)
     ai.answer = {"kind": "wish", "wish": "draw on the window", "buildable": True, "same_as": 0}

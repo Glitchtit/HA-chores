@@ -5,7 +5,7 @@ import base64
 import json
 import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -569,3 +569,42 @@ def test_an_amount_matching_the_date_is_a_new_memory(ai, tmp_db):
     pet_brain.remember(tmp_db, ALICE, [{"text": f"Alice will buy {today.day} candles",
                                         "importance": 4, "date": today.isoformat()}])
     assert len(_memory_rows(tmp_db)) == 2, _memory_rows(tmp_db)
+
+
+# ── Which day a chat line was said ───────────────────────────────────────────
+
+def _said(conn, days_ago, sender, text):
+    when = datetime.now().astimezone() - timedelta(days=days_ago)
+    conn.execute(
+        """INSERT INTO pet_messages (person_id, sender, with_person, text, created_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (ALICE, sender, ALICE, text,
+         when.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
+    conn.commit()
+    return (f"[Said on {when:%A %Y-%m-%d}, when 'tomorrow' meant"
+            f" {when + timedelta(days=1):%A %Y-%m-%d}]")
+
+
+def test_chat_history_says_which_day_each_part_is_from(tmp_db, ai):
+    old = _said(tmp_db, 1, ALICE, "The game is tomorrow!")
+    _said(tmp_db, 1, None, "How exciting!")
+    ai.answer = {"reply": "Good luck today!", "remember": []}
+    asyncio.run(pet_brain.chat(tmp_db, ALICE, ALICE, "Good morning"))
+    today = f"[Today, {date.today():%A %Y-%m-%d}]"
+    assert [m["content"] for m in ai.sent[-1]["messages"][1:]] == [
+        old, "Alice: The game is tomorrow!", "How exciting!", today, "Alice: Good morning"]
+
+    # later the same day: no second line for today
+    asyncio.run(pet_brain.chat(tmp_db, ALICE, ALICE, "Hello again"))
+    assert [m["content"] for m in ai.sent[-1]["messages"]].count(today) == 1
+
+
+def test_thoughts_and_nights_see_the_day_of_each_chat_line(tmp_db, ai):
+    line = _said(tmp_db, 1, ALICE, "The game is tomorrow!") + "\\nAlice: The game is tomorrow!"
+    ai.answer = {"thought": "Hm.", "remember": []}
+    _think(tmp_db)
+    assert line in ai.prompt
+    for night in (pet_brain.reflect, pet_brain.invent):
+        ai.answer = {}
+        asyncio.run(night(tmp_db, ALICE, date.today().isoformat()))
+        assert line in ai.prompt

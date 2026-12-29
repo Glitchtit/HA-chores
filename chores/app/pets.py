@@ -387,6 +387,7 @@ def get_household_view(conn: sqlite3.Connection) -> dict:
         # what hangs on the wall, and the new ones still lying on the floor
         "framed": pet_paintings.framed(conn),
         "floor_paintings": pet_paintings.on_floor(conn),
+        "bubbles": pet_jar.count(conn),
         # what the pets said to each other lately, when they can think at all
         "talks": pet_world.recent_talks(conn) if ai_url() else [],
         # what the pets notice of the real house, and the rituals they keep
@@ -400,5 +401,6 @@ import pet_world  # noqa: E402  (pet_world imports STAGES from this module)
 import pet_hobbies  # noqa: E402  (same cycle as pet_world)
 import pet_culture  # noqa: E402
 import pet_feelings  # noqa: E402
+import pet_jar  # noqa: E402
 import pet_paintings  # noqa: E402
 import pet_senses  # noqa: E402

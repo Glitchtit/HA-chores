@@ -19,6 +19,8 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   const [sending, setSending] = useState(null); // { text, images } on its way to the pet
   const [error, setError] = useState('');
   const [zoomed, setZoomed] = useState(null); // { src, alt, opener } of the picture shown large
+  const [typing, setTyping] = useState(false); // on a touch screen, so a keyboard covers the lower half
+  const cardRef = useRef(null);
   const logRef = useRef(null);
   const fileRef = useRef(null);
 
@@ -47,7 +49,16 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   useEffect(() => {
     const log = logRef.current;
     if (log) log.scrollTop = log.scrollHeight;
-  }, [messages, sending]);
+  }, [messages, sending, typing]);
+
+  // The Home Assistant app doesn't tell the page about the keyboard, so move
+  // the field to the upper half instead of measuring.
+  useEffect(() => {
+    if (typing) cardRef.current.scrollIntoView({ block: 'start' });
+  }, [typing]);
+
+  // Buttons next to the field don't take its focus: the card would grow back under the finger
+  const keepFocus = (e) => { if (typing && e.target.tagName !== 'INPUT') e.preventDefault(); };
 
   // Returns whether there were any pictures among the files
   const attach = (files) => {
@@ -113,11 +124,11 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   return (
     <>
       {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
-      <div className="bg-gray-800 rounded-lg p-4 space-y-3"
+      <div ref={cardRef} className="bg-gray-800 rounded-lg p-4 space-y-3"
            onDragOver={e => e.preventDefault()}
            onDrop={e => { e.preventDefault(); if (activePerson) attach(e.dataTransfer.files); }}>
         <div ref={logRef} role="log" aria-label={`Chat with ${petName}`}
-             className="h-[45vh] overflow-y-auto space-y-2">
+             className={`${typing ? 'h-48' : 'h-[45vh]'} overflow-y-auto space-y-2`}>
           {messages.length === 0 && !sending && (
             <p className="text-sm text-gray-500">Nothing here yet. Say hi to {petName}!</p>
           )}
@@ -137,7 +148,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
 
         {images.length > 0 && (
-          <ul className="flex flex-wrap gap-2">
+          <ul onMouseDown={keepFocus} className="flex flex-wrap gap-2">
             {images.map((src, i) => (
               <li key={i} className="relative">
                 <img src={src} alt={`Picture ${i + 1} to send`} className="h-16 w-16 object-cover rounded-lg" />
@@ -152,7 +163,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
         )}
 
         {activePerson ? (
-          <form onSubmit={send} className="flex gap-2">
+          <form onSubmit={send} onMouseDown={keepFocus} className="flex gap-2">
             {/* No `capture`: phones then offer both the camera and the gallery */}
             <input ref={fileRef} type="file" accept="image/*" multiple hidden
                    onChange={e => { attach(e.target.files); e.target.value = ''; }} />
@@ -164,6 +175,8 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             </button>
             <input
               onPaste={e => { if (attach(e.clipboardData.files)) e.preventDefault(); }}
+              onFocus={() => setTyping(window.matchMedia('(pointer: coarse)').matches)}
+              onBlur={() => setTyping(false)}
               value={draft}
               onChange={e => setDraft(e.target.value)}
               maxLength={500}
@@ -181,7 +194,8 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
         )}
       </div>
 
-      <div className="bg-gray-800 rounded-lg p-4 space-y-3">
+      {/* Tall while typing, so there is always room to scroll the chat to the top */}
+      <div className={`bg-gray-800 rounded-lg p-4 space-y-3 ${typing ? 'min-h-screen' : ''}`}>
         <h3 className="text-sm font-semibold text-gray-300">🐾 About {petName}</h3>
         <p className="text-sm text-gray-400">{pet.mind.personality || 'Still waking up…'}</p>
         {pet.mind.interests.length > 0 && (

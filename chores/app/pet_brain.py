@@ -22,6 +22,7 @@ import httpx
 import pet_culture
 import pet_feelings
 import pet_hobbies
+import pet_jar
 import pet_paintings
 import pet_self
 import pet_senses
@@ -424,6 +425,7 @@ async def _situation(conn: sqlite3.Connection, person_id: str, about: str = "") 
     things = pet_world.keepsakes(conn, person_id)[:5]
     if things:
         lines.append("Keepsakes on your shelf: " + ", ".join(k["name"] for k in things) + ".")
+    lines += pet_jar.situation(conn)
     days = pet_world.journal(conn, person_id, JOURNAL_IN_PROMPT)
     if days:
         lines.append("Your recent days:")
@@ -445,6 +447,7 @@ _REMEMBER_RULE = (
     "remember: new facts about people: their plans and appointments, likes, family, work,"
     " news. Leave it empty if you learned none. Write each as a full English sentence that"
     " names the person, with real dates instead of words like 'Monday' or 'tomorrow'."
+    " Count such words from the day the line was said, not from today."
     " Never repeat something you already remember, and never store chores or your own thoughts."
     " date: only for a plan still ahead (an appointment, a trip, an exam), its day as YYYY-MM-DD;"
     " empty for anything that already happened or has no day."
@@ -455,7 +458,7 @@ def _recent_chat(conn: sqlite3.Connection, person_id: str, with_person: str | No
                  limit: int = CHAT_HISTORY) -> list[sqlite3.Row]:
     """The pet's latest lines with everyone, or with one person only."""
     rows = conn.execute(
-        """SELECT m.id, m.sender, p.name,
+        """SELECT m.id, m.sender, m.created_at, p.name,
                   TRIM(m.text || CASE WHEN EXISTS (
                       SELECT 1 FROM pet_message_images i WHERE i.message_id = m.id)
                   THEN ' [sent a picture]' ELSE '' END) AS text
@@ -466,6 +469,27 @@ def _recent_chat(conn: sqlite3.Connection, person_id: str, with_person: str | No
         (person_id, with_person, with_person, limit),
     ).fetchall()
     return rows[::-1]
+
+
+def _day_line(day: str) -> str:
+    """Heads the chat lines of one day. An old "tomorrow" is otherwise read as counted
+    from today, and small models get the sum wrong, so spell it out."""
+    said_on = date.fromisoformat(day)
+    if said_on == date.today():
+        return f"[Today, {said_on:%A %Y-%m-%d}]"
+    return (f"[Said on {said_on:%A %Y-%m-%d}, when 'tomorrow' meant"
+            f" {said_on + timedelta(days=1):%A %Y-%m-%d}]")
+
+
+def _chat_text(rows: list[sqlite3.Row], pet: str) -> str:
+    """Chat lines for a prompt, under the day they were said."""
+    lines, day = [], None
+    for m in rows:
+        if _local_day(m["created_at"]) != day:
+            day = _local_day(m["created_at"])
+            lines.append(_day_line(day))
+        lines.append(f"{m['name'] or pet}: {m['text']}")
+    return "\n".join(lines)
 
 
 # ── Waking up, thinking, sleeping on it ───────────────────────────────────────
@@ -572,9 +596,7 @@ async def think(conn: sqlite3.Connection, person_id: str, now: datetime) -> None
             " Leave it empty if you have nothing to say."
         )
 
-    chat = "\n".join(
-        f"{m['name'] or name}: {m['text']}" for m in _recent_chat(conn, person_id)
-    )
+    chat = _chat_text(_recent_chat(conn, person_id), name)
     situation = await _situation(conn, person_id, mind["thought"] or "")
     answer = await _ask(
         [{"role": "system", "content": _persona(conn, person_id)},
@@ -631,7 +653,7 @@ async def reflect(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         f"{m['id']}: {m['text']} ({_local_day(m['created_at'])}, importance {m['importance']})"
         for m in memories
     )
-    chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}" for m in _recent_chat(conn, person_id))
+    chat = _chat_text(_recent_chat(conn, person_id), "You")
     mind = pets.mind_row(conn, person_id)
     believed = "; ".join(f"{b['id']}: about {b['about']}: {b['text']} (sure {b['confidence']}/5)"
                          for b in pet_self.beliefs(conn, person_id))
@@ -706,8 +728,7 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
     conn.execute("UPDATE pet_minds SET invented_on = ? WHERE person_id = ?", (today, person_id))
     conn.commit()
     wishing = pet_hobbies.growth_mode() == "hobbies_and_wishes"
-    chat = "\n".join(f"{m['name'] or 'You'}: {m['text']}"
-                     for m in _recent_chat(conn, person_id, limit=INVENT_CHAT_LINES))
+    chat = _chat_text(_recent_chat(conn, person_id, limit=INVENT_CHAT_LINES), "You")
     hobbies = pet_hobbies.hobbies(conn, person_id)
     wishes = pet_wishes.prompt_wishes(conn)
     ask = [
@@ -736,11 +757,21 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
     if wishing:
         kinds = ["hobby", "project", "wish", "nothing"] if planning else ["hobby", "wish", "nothing"]
         ask += [
-            "kind: wish instead, when you long to do something those moves can't express.",
-            "wish: what you would do and why it would make you happy, as 'I wish I could ...',"
-            " under 60 words. Never name or quote a person.",
-            "buildable: false when it needs new pictures of you, or anything about chores,"
-            " points or phone messages; true when it is something new you could do or keep.",
+            "kind: wish instead, when you long for something new in your house that those moves"
+            " can't express.",
+            "wish: one small thing the people could see or tap on the screen. It is one of these:"
+            " a new move, an object that stands in the house, or a little event at a certain time."
+            " First say in plain, literal words what it is and what it does, then why you want it:"
+            " 'I wish I could ... so that ...' or 'I wish I had ... so that ...', under 40 words."
+            " Keep the poetry for the why. Not a feeling, a dream, or being inside a picture or a"
+            " drop. Never name or quote a person."
+            " These show the kind of wish, never copy them: 'I wish I could juggle three snowballs,"
+            " so that winter feels like a circus.' 'I wish I had a music box to wind up, so that"
+            " evenings have a tune.' 'I wish a moth came to the lamp every night, so that I have"
+            " somebody to greet.'",
+            "buildable: true only when somebody could draw it in a simple game from those words;"
+            " false when it needs new pictures of you, or anything about chores, points or phone"
+            " messages, or when it can't be seen.",
             "same_as: the number of one of these wishes if yours means the same, else 0.\n"
             + ("\n".join(f"{w['id']}: {w['text']}" for w in wishes) or "(no wishes yet)"),
         ]
@@ -768,7 +799,7 @@ async def invent(conn: sqlite3.Connection, person_id: str, today: str) -> None:
         pet_self.start_project(conn, person_id, answer.get("project"), today)
     elif answer.get("kind") == "wish" and wishing:
         text = _text(answer.get("wish"), pet_wishes.WISH_CHARS)
-        if text:
+        if len(re.findall(r"\w+", text)) >= 3:  # the model sometimes answers just ","
             same = answer.get("same_as")
             pet_wishes.add_wish(conn, person_id, text, bool(answer.get("buildable")),
                                 same if isinstance(same, int) and same > 0 else None)
@@ -1050,6 +1081,8 @@ async def tick(now: datetime) -> None:
         except AiUnavailable as e:
             failed = e  # the other pets still get their turn
     await _grow_wishes(conn, now)
+    if now.hour == pet_jar.CATCH_HOUR:
+        pet_jar.catch(conn, now)
     # At most one conversation per tick, between two pets that are home
     sociable = [p for p in sociable if not pet_world.away(conn, p)]
     if len(sociable) >= 2 and random.random() < TALK_CHANCE:
@@ -1139,12 +1172,18 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
         return {"role": "user", "content": [
             {"type": "text", "text": line}, *map(_picture, jpegs)] if jpegs else line}
 
-    history = [
-        said(f"{m['name'] or 'Someone'}: {m['text']}", pictures.get(m["id"]))
-        # without the excuse, or the pet copies it into its next reply
-        if m["sender"] else {"role": "assistant", "content": m["text"].replace(PAINT_SPILLED, "")}
-        for m in recent
-    ]
+    history, day = [], None
+    for m in recent:
+        if _local_day(m["created_at"]) != day:
+            day = _local_day(m["created_at"])
+            # its own line: in the pet's words, the pet would copy it into its next reply
+            history.append(said(_day_line(day), None))
+        history.append(
+            said(f"{m['name'] or 'Someone'}: {m['text']}", pictures.get(m["id"]))
+            # without the excuse, or the pet copies it into its next reply
+            if m["sender"] else {"role": "assistant", "content": m["text"].replace(PAINT_SPILLED, "")})
+    if day != date.today().isoformat():
+        history.append(said(_day_line(date.today().isoformat()), None))
     situation = await _situation(conn, person_id, text)
     fields = {"reply": _STR, "remember": _REMEMBER}
     rules = [

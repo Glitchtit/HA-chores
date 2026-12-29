@@ -9,6 +9,7 @@ import {
   remembrance,
 } from '../utils/petLife';
 import PetChat from './PetChat';
+import PetJar, { JarOnShelf } from './PetJar';
 import PetGallery from './PetGallery';
 import PictureZoom from './PictureZoom';
 import PetShop from './PetShop';
@@ -960,6 +961,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
   const [subTab, setSubTab] = useState('house');
 
   const [zoomed, setZoomed] = useState(null); // the painting shown large
+  const [jarOpen, setJarOpen] = useState(false);
 
   // v0.7.0 — placed nameplates (one per household member, visible to all)
   const [placedNameplates, setPlacedNameplates] = useState([]);
@@ -1413,6 +1415,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 <WallFrame painting={household.framed} isDay={isDay}
                            onOpen={e => paintingView(household.framed, e.currentTarget, `by ${nameOf(household.framed.person_id)}`)} />
               )}
+              {alive && <JarOnShelf count={household.bubbles} open={jarOpen} onClick={() => setJarOpen(v => !v)} />}
               {placePapers(household.floor_paintings).map(({ painting, spot }) => (
                 <LoosePaper key={painting.id} painting={painting} spot={spot} onPickUp={() => pickUp(painting)} />
               ))}
@@ -1493,6 +1496,8 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
           })}
         </div>
       </div>
+
+      {jarOpen && !editMode && household && <PetJar count={household.bubbles} nameOf={nameOf} />}
 
       {/* Personal stats */}
       {!editMode && myPet && (
