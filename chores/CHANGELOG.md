@@ -1,3 +1,7 @@
+## 0.17.4
+
+- On a phone, the keyboard no longer covers the pet chat field: while you type, the chat gets shorter and moves to the top of the screen. The keyboard also stays open after you send
+
 ## 0.17.3
 
 - Pets no longer mix up which day things happen. They saw older chat lines without a date, so "tomorrow" said yesterday became a day too late in their chat, messages and memories. They now see which day each part of the chat is from
