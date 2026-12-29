@@ -231,7 +231,7 @@ def mark_overdue() -> int:
     to_skip = []
     kept_chores = set()
     for r in past_open:
-        if r["recurrence"] is not None:
+        if r["recurrence"]:
             if r["chore_id"] in kept_chores:
                 to_skip.append(r)
                 continue
