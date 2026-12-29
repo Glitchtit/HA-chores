@@ -434,3 +434,15 @@ def test_a_wish_built_without_an_issue_comes_true_by_its_words(tmp_db, tmp_path)
     shipped.write_text(json.dumps({"shipped_issues": [], "shipped_texts": ["had a music box", ""]}))
     pw.sync_shipped(tmp_db, str(shipped))
     assert (_status(tmp_db, built), _status(tmp_db, other)) == ("shipped", "open")
+
+
+def test_expired_lone_wish_is_not_sent_again_unwished(tmp_db):
+    _people(tmp_db)
+    wish = pw.add_wish(tmp_db, ALICE, "I wish I had a music box", True, None)
+    pw.add_wish(tmp_db, ALICE, "x", True, wish)
+    _set(tmp_db, wish, created_at="datetime('now', '-30 days')", status="'filed'", issue_number="42",
+         ready_at="datetime('now', '-16 days')", filed_at="datetime('now', '-15 days')")
+    pw.expire(tmp_db)
+    assert _status(tmp_db, wish) == "open"
+    assert pw.open_wishes(tmp_db)[0]["pressure"] == 1
+    assert pw.make_ready(tmp_db) is None
