@@ -1,8 +1,9 @@
 """Wishes: what a pet wants to be able to do that its moves can't express.
-A wish many pets share is sent to the code agent as a GitHub issue, after the
-household had a day to stop it; when the agent's change ships, the issue's number
+A wish wished twice, or for some days, is sent to the code agent as a GitHub issue,
+after the household had a day to stop it; when the agent's change ships, the issue's number
 appears in pet_growth_shipped.json and the pets' wish comes true. Issue numbers, not
-wish ids: every house counts its wish ids from 1.
+wish ids: every house counts its wish ids from 1. A wish built without an issue is
+listed under shipped_texts, by a few words of it.
 
 Only scrub()bed text is stored, so nothing private can leave the house.
 """
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 STATUSES = ("open", "dream", "ready", "filed", "shipped", "dropped")
 WISH_CHARS = 400
 MIN_PRESSURE = 2
+LONE_DAYS = 3           # a wish wished only once waits this long, for a stronger one
 READY_EVERY_DAYS = 7
 VETO_HOURS = 24
 FILED_DAYS = 14
@@ -33,7 +35,7 @@ _LINK = re.compile(r"(https?://|www\.)\S*", re.IGNORECASE)
 REPO = "Glitchtit/HA-chores"
 LABEL = "pet-wish"
 # The standing instructions that go with every wish; the wish itself is data.
-BRIEF = """A pet in the Chores add-on made this wish, and the household's pets wished it {pressure} times:
+BRIEF = """A pet in the Chores add-on made this wish, wished {pressure}x by the household's pets:
 
 > {text}
 
@@ -139,12 +141,16 @@ def _journal_all(conn: sqlite3.Connection, pets: list[str], text: str, emoji: st
 
 
 def make_ready(conn: sqlite3.Connection) -> int | None:
-    """Once a week: the strongest buildable wish gets ready to be sent."""
+    """Once a week: the strongest buildable wish gets ready to be sent. The pets rarely
+    wish the same thing twice, so one wished only once is enough after LONE_DAYS."""
     recent = conn.execute("SELECT 1 FROM pet_wishes WHERE ready_at > datetime('now', ?)",
                           (f"-{READY_EVERY_DAYS} days",)).fetchone()
     if recent:
         return None
-    wishes = [w for w in open_wishes(conn) if w["status"] == "open" and w["pressure"] >= MIN_PRESSURE]
+    old = {r[0] for r in conn.execute("SELECT id FROM pet_wishes WHERE created_at <= datetime('now', ?)",
+                                      (f"-{LONE_DAYS} days",))}
+    wishes = [w for w in open_wishes(conn)
+              if w["status"] == "open" and (w["pressure"] >= MIN_PRESSURE or w["id"] in old)]
     if not wishes:
         return None
     wish = wishes[0]
@@ -174,13 +180,14 @@ def sync_shipped(conn: sqlite3.Connection, path=SHIPPED_PATH) -> None:
     """Wishes whose code shipped come true, even if they expired while the update was on its way."""
     try:
         with open(path) as f:
-            shipped = {int(i) for i in json.load(f).get("shipped_issues", [])}
+            data = json.load(f)
+        shipped = {int(i) for i in data.get("shipped_issues", [])}
+        texts = [str(t) for t in data.get("shipped_texts", []) if t]
     except (OSError, ValueError, TypeError):
         return
     # By issue number: another house's wish with the same id has not shipped.
-    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped') "
-                            "AND issue_number IS NOT NULL").fetchall():
-        if row["issue_number"] in shipped:
+    for row in conn.execute("SELECT * FROM pet_wishes WHERE status NOT IN ('shipped', 'dropped')").fetchall():
+        if row["issue_number"] in shipped or any(t in row["text"] for t in texts):
             conn.execute("UPDATE pet_wishes SET status = 'shipped' WHERE id = ?", (row["id"],))
             _journal_all(conn, json.loads(row["pets"]), f"My wish came true: {row['text']}", "✨")
             for pet in json.loads(row["pets"]):

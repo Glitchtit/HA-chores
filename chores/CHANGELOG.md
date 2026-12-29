@@ -1,3 +1,9 @@
+## 0.18.0
+
+- A pet's wish came true: a jar for bubbles that never pop stands on the bookcase in the house. Every few evenings a pet catches the day in a bubble, with what it lived through and what the pets said to each other. Tap the jar to open them
+- Pets wish for things that can be built: something you could see or tap in the house, in plain words. Their dreams stay as odd as ever
+- A wish no longer has to be wished twice before it is sent: after three days, once is enough. Still at most one a week, and still with a day to press Don't send
+
 ## 0.17.4
 
 - On a phone, the keyboard no longer covers the pet chat field: while you type, the chat gets shorter and moves to the top of the screen. The keyboard also stays open after you send

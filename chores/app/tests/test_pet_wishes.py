@@ -413,3 +413,24 @@ def test_wish_ready_again_after_expiry_reuses_its_issue(github, tmp_db):
     row = tmp_db.execute("SELECT status, issue_number, filed_at > datetime('now', '-1 hour') "
                          "FROM pet_wishes WHERE id = ?", (wish,)).fetchone()
     assert tuple(row) == ("filed", 42, 1)
+
+
+def test_a_wish_wished_once_is_sent_after_some_days(tmp_db):
+    _people(tmp_db)
+    lone = pw.add_wish(tmp_db, ALICE, "a music box", True, None)
+    dream = pw.add_wish(tmp_db, ALICE, "a nameless colour", False, None)
+    _set(tmp_db, dream, created_at="datetime('now', '-9 days')")
+    _set(tmp_db, lone, created_at="datetime('now', '-2 days')")
+    assert pw.make_ready(tmp_db) is None
+    _set(tmp_db, lone, created_at="datetime('now', '-3 days')")
+    assert pw.make_ready(tmp_db) == lone
+
+
+def test_a_wish_built_without_an_issue_comes_true_by_its_words(tmp_db, tmp_path):
+    _people(tmp_db)
+    built = pw.add_wish(tmp_db, ALICE, "I wish I had a music box to wind up.", True, None)
+    other = pw.add_wish(tmp_db, ALICE, "I wish I could juggle.", True, None)
+    shipped = tmp_path / "shipped.json"
+    shipped.write_text(json.dumps({"shipped_issues": [], "shipped_texts": ["had a music box", ""]}))
+    pw.sync_shipped(tmp_db, str(shipped))
+    assert (_status(tmp_db, built), _status(tmp_db, other)) == ("shipped", "open")
