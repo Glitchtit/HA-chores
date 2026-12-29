@@ -93,6 +93,10 @@ TEMPERAMENTS = (
 # Under nginx's 120 s even when a chat has to wait for a thought to finish.
 AI_TIMEOUT = 50
 PAINT_SPILLED = " …Oh no, my paint spilled! Ask me again?"
+# What a chat message does; the AI picks one, so they say what they mean
+ASKS_PAINTING = "asks for a new painting"
+ACCEPTS_PAINTING = "says yes to the painting you offered"
+PRAISES_PAINTING = "talks about a finished painting"
 CHAT_SECONDS = 110           # a chat and the painting asked for in it, together
 TEMPERATURE = 0.6
 
@@ -458,12 +462,13 @@ def _recent_chat(conn: sqlite3.Connection, person_id: str, with_person: str | No
                  limit: int = CHAT_HISTORY) -> list[sqlite3.Row]:
     """The pet's latest lines with everyone, or with one person only."""
     rows = conn.execute(
-        """SELECT m.id, m.sender, m.created_at, p.name,
+        """SELECT m.id, m.sender, m.created_at, p.name, pp.title AS painting,
                   TRIM(m.text || CASE WHEN EXISTS (
                       SELECT 1 FROM pet_message_images i WHERE i.message_id = m.id)
                   THEN ' [sent a picture]' ELSE '' END) AS text
            FROM pet_messages m
            LEFT JOIN persons p ON p.entity_id = m.sender
+           LEFT JOIN pet_paintings pp ON pp.id = m.painting_id
            WHERE m.person_id = ? AND (? IS NULL OR m.with_person = ?)
            ORDER BY m.id DESC LIMIT ?""",
         (person_id, with_person, with_person, limit),
@@ -1182,16 +1187,25 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
             said(f"{m['name'] or 'Someone'}: {m['text']}", pictures.get(m["id"]))
             # without the excuse, or the pet copies it into its next reply
             if m["sender"] else {"role": "assistant", "content": m["text"].replace(PAINT_SPILLED, "")})
+        if m["painting"]:  # or it offers to paint it, and then paints it again
+            history.append(said(f"[Here you painted '{m['painting']}' and showed it. It is finished,"
+                                " so a yes to it asks for no new one.]", None))
     if day != date.today().isoformat():
         history.append(said(_day_line(date.today().isoformat()), None))
     situation = await _situation(conn, person_id, text)
-    fields = {"reply": _STR, "remember": _REMEMBER}
+    can_paint = pets.get_pet_view(conn, person_id)["stage"] != "egg"
+    # The model writes the fields in this order: it decides, paints, and its reply knows.
+    # A yes right after a finished painting is no yes to an offer: it would paint it again.
+    asks = [ASKS_PAINTING] if recent and recent[-1]["painting"] else [ASKS_PAINTING, ACCEPTS_PAINTING]
+    paint_fields = {"asked": {"type": "string", "enum": [*asks, PRAISES_PAINTING, "something else"]},
+                    "draw": _STR}
+    fields = {**(paint_fields if can_paint else {}), "reply": _STR, "remember": _REMEMBER}
     rules = [
         "reply: your answer, one to three short sentences, in the language they write in."
         " Show your personality, and be curious about them.",
         _REMEMBER_RULE,
     ]
-    if pets.get_pet_view(conn, person_id)["stage"] != "egg":
+    if can_paint:
         fields["practise"] = {"type": "string", "enum": ["none", *pet_world.TRICKS]}
         rules.append(
             f"practise: only when this latest message from {sender_name} itself asks you to do"
@@ -1201,14 +1215,20 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
             f" You learn a trick by practising it {pet_world.PRACTICE_NEEDED} times, at least an"
             " hour apart; when asked, have a go in your reply, clumsily until you know it."
         )
-        fields["draw"] = _STR
+        rules[:0] = [
+            f"asked: what this latest message from {sender_name} does. '{ASKS_PAINTING}': it asks you"
+            " to draw or paint, in any language ('draw me...', 'rita...', 'måla...', 'piirrä...',"
+            " 'maalaa...'), or invites you to ('I can watch if you want to paint'), also when it"
+            f" praises the last one first. '{PRAISES_PAINTING}': it is about one you already showed,"
+            " also a yes to it, and asks for no other. 'something else': all the rest, also when it describes"
+            " something pretty.",
+            f"draw: only for {' or '.join(map(repr, asks))}, otherwise empty. What to paint and what it looks"
+            " like, in English, under 30 words; make up what you do not know.",
+        ]
         rules.append(
-            f"draw: when this latest message from {sender_name} itself asks you to draw or paint"
-            " something, in any language ('draw me...', 'rita...', 'måla...', 'piirrä...',"
-            " 'maalaa...'): what to paint and what it looks like, in English, under 30 words. Never"
-            " ask back first; make up what you do not know. The finished painting is then shown"
-            " right under your reply, so your reply hands it over as done. For any other message"
-            " draw is empty: praise, questions and talk about a painting are not a request."
+            "When draw is filled in, that painting is finished and shown right under your reply: the"
+            " reply hands it over ('Here is...'), and does not ask whether to paint it or what it"
+            " should look like, nor say that you will paint it."
         )
     hobby_ids = [h["id"] for h in pet_hobbies.hobbies(conn, person_id)]
     if hobby_ids:
@@ -1229,7 +1249,7 @@ async def chat(conn: sqlite3.Connection, person_id: str, sender: str, text: str,
     if not reply:
         raise AiUnavailable("no reply in the answer")
     painting_id = None
-    subject = _text(answer.get("draw"), 300) if "draw" in fields else ""
+    subject = _text(answer.get("draw"), 300) if can_paint and answer.get("asked") in asks else ""
     if subject.lower().strip(".") not in ("", "none", "empty"):
         try:
             painting = await asyncio.wait_for(

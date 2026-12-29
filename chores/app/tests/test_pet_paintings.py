@@ -68,7 +68,7 @@ def test_practice_allows_more_strokes_and_a_steadier_hand():
 
 def test_painting_asked_for_in_the_chat(client, ai, tmp_db):
     _hatched(tmp_db)
-    ai.answer = {"reply": "Ta-da!", "draw": "an orange cat", "title": "My cat", "strokes": CAT}
+    ai.answer = {"reply": "Ta-da!", "asked": pet_brain.ASKS_PAINTING, "draw": "an orange cat", "title": "My cat", "strokes": CAT}
     shown = _ask_for_cat(client)
     assert (shown["text"], shown["painting_title"]) == ("Ta-da!", "My cat")
     assert "an orange cat" in ai.prompt and "hardly painted before" in ai.prompt
@@ -80,9 +80,26 @@ def test_painting_asked_for_in_the_chat(client, ai, tmp_db):
     assert _ask_for_cat(client)["painting_id"] is None
 
 
+def test_pet_knows_what_it_already_painted_and_decides_before_it_speaks(client, ai, tmp_db):
+    _hatched(tmp_db)
+    ai.answer = {"reply": "May I paint it?", "asked": pet_brain.ASKS_PAINTING, "draw": "a cat", "title": "My cat", "strokes": CAT}
+    _ask_for_cat(client)
+    ai.answer = {"reply": "Thank you!", "asked": pet_brain.PRAISES_PAINTING, "draw": "a cat", "title": "My cat", "strokes": CAT}
+    assert _ask_for_cat(client)["painting_id"] is None
+    lines = [m["content"] for m in ai.sent[-1]["messages"]]
+    # its own line: in the pet's words, the pet would copy it into its next reply
+    assert "'My cat'" in lines[lines.index("May I paint it?") + 1]
+    first, last = (sent["response_format"]["json_schema"]["schema"]["properties"]
+                   for sent in (ai.sent[0], ai.sent[-1]))
+    assert list(last)[:3] == ["asked", "draw", "reply"]
+    # a yes right after a finished painting is not a yes to an offer
+    assert pet_brain.ACCEPTS_PAINTING in first["asked"]["enum"]
+    assert pet_brain.ACCEPTS_PAINTING not in last["asked"]["enum"]
+
+
 def test_painting_that_shows_nothing_is_tried_twice_and_owned_up_to(client, ai, tmp_db):
     _hatched(tmp_db)
-    ai.answer = {"reply": "Ta-da!", "draw": "a cat", "title": "Snow", "strokes": COVERED}
+    ai.answer = {"reply": "Ta-da!", "asked": pet_brain.ASKS_PAINTING, "draw": "a cat", "title": "Snow", "strokes": COVERED}
     shown = _ask_for_cat(client)
     assert shown["painting_id"] is None and "spilled" in shown["text"]
     assert len(ai.sent) == 3
@@ -93,7 +110,7 @@ def test_painting_that_shows_nothing_is_tried_twice_and_owned_up_to(client, ai, 
 
 
 def test_eggs_do_not_paint(client, ai):
-    ai.answer = {"reply": "mmm", "draw": "a cat", "title": "Cat", "strokes": CAT}
+    ai.answer = {"reply": "mmm", "asked": pet_brain.ASKS_PAINTING, "draw": "a cat", "title": "Cat", "strokes": CAT}
     assert _ask_for_cat(client)["painting_id"] is None
 
 

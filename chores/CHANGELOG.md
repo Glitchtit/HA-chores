@@ -1,3 +1,8 @@
+## 0.18.3
+
+- A pet no longer paints the same thing twice. It did not see in its chat that it had already shown a painting, so it offered to paint it again, and praise like "that is very magical" or a "yes" got you a second one
+- A pet no longer asks "may I paint it?" with the finished painting already under the question: it decides first, and then hands the painting over
+
 ## 0.18.2
 
 - A pet wish that was sent but not built in time no longer comes back by itself a week later: it waits until the pets wish for it again
