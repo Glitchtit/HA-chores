@@ -147,8 +147,9 @@ def make_ready(conn: sqlite3.Connection) -> int | None:
                           (f"-{READY_EVERY_DAYS} days",)).fetchone()
     if recent:
         return None
-    old = {r[0] for r in conn.execute("SELECT id FROM pet_wishes WHERE created_at <= datetime('now', ?)",
-                                      (f"-{LONE_DAYS} days",))}
+    old = {r[0] for r in conn.execute(
+        "SELECT id FROM pet_wishes WHERE created_at <= datetime('now', ?) AND ready_at IS NULL",
+        (f"-{LONE_DAYS} days",))}
     wishes = [w for w in open_wishes(conn)
               if w["status"] == "open" and (w["pressure"] >= MIN_PRESSURE or w["id"] in old)]
     if not wishes:

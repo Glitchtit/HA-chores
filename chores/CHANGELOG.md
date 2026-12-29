@@ -1,3 +1,7 @@
+## 0.18.2
+
+- A pet wish that was sent but not built in time no longer comes back by itself a week later: it waits until the pets wish for it again
+
 ## 0.18.1
 
 - A pet no longer forgets a plan whose amount happens to match the day's date: on the 28th, "buy 12 candles" and then "buy 28 candles" both stay remembered
