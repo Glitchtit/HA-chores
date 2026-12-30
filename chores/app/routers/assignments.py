@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, BackgroundTasks
-from models import ChoreInstance, InstanceCreate, InstanceComplete, InstanceClaim, InstanceUndo, CompleteResult, BadgeResult, PowerUp
+from models import SubtaskTick, ChoreInstance, InstanceCreate, InstanceComplete, InstanceClaim, InstanceUndo, CompleteResult, BadgeResult, PowerUp
 from database import get_connection
 from gamification import calculate_xp, update_streak, add_xp, check_and_award_badges, award_levelup_powerup, apply_powerup_to_xp
 import pets
@@ -22,6 +22,9 @@ router = APIRouter(prefix="/api/assignments", tags=["assignments"])
 
 def _row_to_instance(row) -> dict:
     d = {k: row[k] for k in row.keys() if k != "undo"}
+    done = json.loads(d.pop("subtasks_done", None) or "[]")
+    d["subtasks"] = [{"name": n, "done": n in done}
+                     for n in json.loads(d.pop("chore_subtasks", None) or "[]")]
     if "undo" in row.keys():
         d["can_undo"] = (row["status"] == "completed" and bool(row["undo"])
                          and "after" in json.loads(row["undo"]))
@@ -38,7 +41,7 @@ async def list_instances(
     """List chore instances with optional filters."""
     conn = get_connection()
     query = """
-        SELECT ci.*, c.name as chore_name, c.icon as chore_icon, c.difficulty as chore_difficulty, c.assignment_mode as chore_assignment_mode, c.xp_reward as chore_xp_reward
+        SELECT ci.*, c.name as chore_name, c.icon as chore_icon, c.difficulty as chore_difficulty, c.assignment_mode as chore_assignment_mode, c.xp_reward as chore_xp_reward, c.subtasks as chore_subtasks
         FROM chore_instances ci
         JOIN chores c ON ci.chore_id = c.id
         WHERE 1=1
@@ -69,7 +72,7 @@ async def today_instances(person: str | None = None):
     conn = get_connection()
     query = """
         SELECT ci.*, c.name as chore_name, c.icon as chore_icon, c.difficulty as chore_difficulty,
-               c.assignment_mode as chore_assignment_mode, c.xp_reward as chore_xp_reward
+               c.assignment_mode as chore_assignment_mode, c.xp_reward as chore_xp_reward, c.subtasks as chore_subtasks
         FROM chore_instances ci
         JOIN chores c ON ci.chore_id = c.id
         WHERE ci.status IN ('pending', 'claimed', 'overdue')
@@ -488,6 +491,33 @@ async def skip_instance(instance_id: int):
         (instance_id,),
     ).fetchone()
     return _row_to_instance(updated)
+
+
+@router.post("/{instance_id}/subtask", response_model=ChoreInstance)
+async def tick_subtask(instance_id: int, body: SubtaskTick):
+    """Tick or untick one of the chore's smaller tasks. Never completes the chore."""
+    conn = get_connection()
+    query = """SELECT ci.*, c.name as chore_name, c.icon as chore_icon, c.difficulty as chore_difficulty,
+                      c.assignment_mode as chore_assignment_mode, c.subtasks as chore_subtasks
+               FROM chore_instances ci JOIN chores c ON ci.chore_id = c.id
+               WHERE ci.id = ?"""
+    row = conn.execute(query, (instance_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Instance not found")
+    if row["status"] in ("completed", "skipped"):
+        raise HTTPException(400, f"This chore is already {row['status']}")
+    names = json.loads(row["chore_subtasks"] or "[]")
+    if body.name not in names:
+        raise HTTPException(400, "This chore no longer has that task")
+
+    ticked = set(json.loads(row["subtasks_done"] or "[]"))
+    (ticked.add if body.done else ticked.discard)(body.name)
+    conn.execute(
+        "UPDATE chore_instances SET subtasks_done = ? WHERE id = ?",
+        (json.dumps([n for n in names if n in ticked]), instance_id),
+    )
+    conn.commit()
+    return _row_to_instance(conn.execute(query, (instance_id,)).fetchone())
 
 
 @router.post("/{instance_id}/assign", response_model=ChoreInstance)

@@ -3,6 +3,7 @@ import * as api from '../api';
 import { useGameEffects } from './effects/GameEffects';
 import DailyQuests from './DailyQuests';
 import ChallengeBanner from './ChallengeBanner';
+import Checklist from './Checklist';
 import BossPanel from './BossPanel';
 import { localISODate } from '../utils/date';
 import { pickPowerup } from '../utils/powerups';
@@ -309,13 +310,13 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                 <div
                   key={ci.id}
                   ref={el => { choreTileRefs.current[ci.id] = el; }}
-                  className={`rounded-lg p-4 flex items-center justify-between transition-colors ${
+                  className={`rounded-lg p-4 flex flex-wrap items-center justify-between transition-colors ${
                     activePowerup ? 'animate-golden-sparkle' : 'bg-gray-800'
                   } ${ci.status === 'overdue' ? 'border border-red-500/50' : ''} ${
                     poppingId === ci.id ? 'animate-balloon-pop' : completingId === ci.id ? 'animate-complete-flash' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-1 min-w-0 items-center gap-3">
                     <div className="relative">
                       <span className="text-2xl">{ci.chore_icon || '🧹'}</span>
                       {activePowerup && (
@@ -364,6 +365,7 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                       )
                     }
                   </div>
+                  <Checklist instance={ci} addToast={addToast} />
                 </div>
               );
             })}

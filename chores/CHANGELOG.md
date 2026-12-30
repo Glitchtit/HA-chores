@@ -1,3 +1,8 @@
+## 0.20.0
+
+- A bigger chore can hold smaller tasks. Write them in the chore form, one per line, and tick them off under Today's Chores or in My Chores. The chore shows how many are done, and starts with a fresh list each time it comes back
+- The XP still comes from Done, which also works with tasks left unticked
+
 ## 0.19.0
 
 - New chore category: 🔧 Upkeep, for looking after the machines and pipes at home

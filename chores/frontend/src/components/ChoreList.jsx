@@ -32,7 +32,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
     name: '', description: '', icon: '🧹', xp_reward: 10,
     difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
     assignment_mode: 'manual', rotation_order: [],
-    followup_chore_id: '',
+    followup_chore_id: '', subtasks: '',
   });
   const [assignChore, setAssignChore] = useState(null); // chore being assigned
   const [assignForm, setAssignForm] = useState({ person_id: '', due_date: '' });
@@ -69,7 +69,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       name: '', description: '', icon: '🧹', xp_reward: 10,
       difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
       assignment_mode: 'manual', rotation_order: [],
-      followup_chore_id: '',
+      followup_chore_id: '', subtasks: '',
     });
     setEditId(null);
     setShowForm(false);
@@ -89,6 +89,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       assignment_mode: chore.assignment_mode,
       rotation_order: chore.rotation_order || [],
       followup_chore_id: chore.followup_chore_id ?? '',
+      subtasks: (chore.subtasks || []).join('\n'),
     });
     setEditId(chore.id);
     setShowForm(true);
@@ -108,6 +109,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       recurrence: form.recurrence || null,
       rotation_order: form.rotation_order.length > 0 ? form.rotation_order : null,
       followup_chore_id: form.followup_chore_id ? parseInt(form.followup_chore_id) : null,
+      subtasks: form.subtasks.split('\n'),
     };
     try {
       if (editId) {
@@ -307,6 +309,20 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                   className="w-full bg-gray-700 rounded px-3 py-2 h-20"
                   placeholder="Optional details..."
                 />
+              </div>
+
+              <div>
+                <label htmlFor="chore-subtasks" className="text-xs text-gray-400">
+                  Smaller tasks <span className="text-gray-600">(optional)</span>
+                </label>
+                <textarea
+                  id="chore-subtasks"
+                  value={form.subtasks}
+                  onChange={e => setForm(f => ({ ...f, subtasks: e.target.value }))}
+                  className="w-full bg-gray-700 rounded px-3 py-2 h-20"
+                  placeholder={'Clear sofa table\nPut dishes to dishwasher'}
+                />
+                <p className="text-xs text-gray-500">One per line, up to 20. Tick them off as you go; Done still gives the XP.</p>
               </div>
 
               <div className="grid grid-cols-3 gap-3">

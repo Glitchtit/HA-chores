@@ -14,7 +14,7 @@ From the list "Upgrades for Chores app": break a bigger chore, such as "Weekend 
 
 - The chore form gets a "Smaller tasks" box, one task per line. Empty means no checklist.
 - On the Dashboard (Today's Chores) and in My Chores, an open chore with tasks shows them as checkboxes, plus a count such as 2/3.
-- Anyone in the household can tick or untick a task. Ticks are saved, and each new occurrence starts unticked.
+- Anyone in the household can tick or untick a task. As with the chore itself, a chore assigned to someone shows only in that person's view. Ticks are saved, and each new occurrence starts unticked.
 - Done works with tasks left unticked, and ticking the last task does not complete the chore. XP goes to whoever presses Done, as today.
 - Undoing a completion brings the chore back with its ticks.
 

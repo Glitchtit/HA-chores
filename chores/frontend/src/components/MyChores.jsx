@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as api from '../api';
 import { useGameEffects } from './effects/GameEffects';
+import Checklist from './Checklist';
 import { formatDateTime } from '../utils/date';
 
 export default function MyChores({ activePerson, persons, addToast }) {
@@ -193,6 +194,10 @@ export default function MyChores({ activePerson, persons, addToast }) {
                       <span className="text-xs text-amber-400">+{ci.xp_awarded} XP</span>
                     )}
                   </div>
+
+                  {ci.status !== 'completed' && ci.status !== 'skipped' && (
+                    <Checklist instance={ci} addToast={addToast} />
+                  )}
 
                   {/* Actions */}
                   {ci.status !== 'completed' && ci.status !== 'skipped' && (

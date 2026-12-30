@@ -70,6 +70,20 @@ def validate_recurrence(value):
     raise _invalid_recurrence(value)
 
 
+MAX_SUBTASKS = 20
+MAX_SUBTASK_LENGTH = 100
+
+
+def clean_subtasks(value):
+    """Trim the task names and drop blanks and duplicates, keeping the order."""
+    names = list(dict.fromkeys(n for n in (v.strip() for v in value or []) if n))
+    if len(names) > MAX_SUBTASKS:
+        raise ValueError(f"A chore can have at most {MAX_SUBTASKS} smaller tasks.")
+    if any(len(n) > MAX_SUBTASK_LENGTH for n in names):
+        raise ValueError(f"A smaller task can be at most {MAX_SUBTASK_LENGTH} characters.")
+    return names
+
+
 # ── Chore definitions ────────────────────────────────────────────────────────
 
 class ChoreCreate(BaseModel):
@@ -84,11 +98,17 @@ class ChoreCreate(BaseModel):
     assignment_mode: AssignmentMode = "manual"
     rotation_order: Optional[list[str]] = None
     followup_chore_id: Optional[int] = None
+    subtasks: Optional[list[str]] = None
 
     @field_validator("recurrence")
     @classmethod
     def _validate_recurrence(cls, value):
         return validate_recurrence(value)
+
+    @field_validator("subtasks")
+    @classmethod
+    def _clean_subtasks(cls, value):
+        return clean_subtasks(value)
 
 
 class ChoreUpdate(BaseModel):
@@ -104,11 +124,17 @@ class ChoreUpdate(BaseModel):
     rotation_order: Optional[list[str]] = None
     active: Optional[bool] = None
     followup_chore_id: Optional[int] = None
+    subtasks: Optional[list[str]] = None
 
     @field_validator("recurrence")
     @classmethod
     def _validate_recurrence(cls, value):
         return validate_recurrence(value)
+
+    @field_validator("subtasks")
+    @classmethod
+    def _clean_subtasks(cls, value):
+        return clean_subtasks(value)
 
 
 class Chore(BaseModel):
@@ -125,6 +151,7 @@ class Chore(BaseModel):
     rotation_order: Optional[list[str]]
     active: bool
     followup_chore_id: Optional[int]
+    subtasks: list[str] = []
     created_at: str
     updated_at: str
 
@@ -136,6 +163,11 @@ class InstanceCreate(BaseModel):
     due_date: str
     assigned_to: Optional[str] = None
     created_by: Optional[str] = None
+
+
+class SubtaskTick(BaseModel):
+    name: str
+    done: bool
 
 
 class InstanceComplete(BaseModel):
@@ -173,6 +205,7 @@ class ChoreInstance(BaseModel):
     chore_difficulty: Optional[str] = None
     chore_assignment_mode: Optional[str] = None
     chore_xp_reward: Optional[int] = None
+    subtasks: list[SubtaskTick] = []
     can_undo: bool = False  # completed with an undo snapshot (0.8.15+)
 
 

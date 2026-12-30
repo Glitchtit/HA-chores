@@ -21,6 +21,7 @@ def _row_to_chore(row) -> dict:
     return {
         **{k: row[k] for k in row.keys()},
         "rotation_order": rotation,
+        "subtasks": json.loads(row["subtasks"] or "[]"),
         "active": bool(row["active"]),
         "followup_chore_id": row["followup_chore_id"] if "followup_chore_id" in row.keys() else None,
     }
@@ -52,12 +53,13 @@ async def create_chore(body: ChoreCreate):
     cursor = conn.execute(
         """INSERT INTO chores (name, description, icon, xp_reward, difficulty, category,
                                recurrence, estimated_minutes, assignment_mode, rotation_order,
-                               followup_chore_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                               followup_chore_id, subtasks)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             body.name, body.description, body.icon, body.xp_reward,
             body.difficulty, body.category, body.recurrence, body.estimated_minutes,
             body.assignment_mode, rotation_json, body.followup_chore_id,
+            json.dumps(body.subtasks or []),
         ),
     )
     conn.commit()
@@ -77,6 +79,8 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
     for field, value in body.model_dump(exclude_unset=True).items():
         if field == "rotation_order":
             updates["rotation_order"] = json.dumps(value) if value else None
+        elif field == "subtasks":
+            updates["subtasks"] = json.dumps(value or [])
         elif field == "active":
             updates["active"] = 1 if value else 0
         else:
