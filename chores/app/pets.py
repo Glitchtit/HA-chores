@@ -19,7 +19,7 @@ CLEANLINESS_PER_OVERDUE = 10
 HAPPINESS_WANT_BONUS = 10
 COMPANY_LOST_PER_HOUR = 2
 
-CATEGORIES = ("dishes", "laundry", "cleaning", "trash", "cooking", "other")
+CATEGORIES = ("dishes", "laundry", "cleaning", "trash", "cooking", "upkeep", "other")
 DESIGNS = ("orange_black", "blue_black")
 DEFAULT_DESIGN = "orange_black"
 

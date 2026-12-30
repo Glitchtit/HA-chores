@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 
-Category = Literal["dishes", "laundry", "cleaning", "trash", "cooking", "other"]
+Category = Literal["dishes", "laundry", "cleaning", "trash", "cooking", "upkeep", "other"]
 Difficulty = Literal["easy", "medium", "hard"]
 AssignmentMode = Literal["manual", "rotation", "claim"]
 

@@ -134,7 +134,7 @@ class TestChores:
 
     @pytest.mark.parametrize("recurrence", [
         "", "daily", "weekly:mon", "weekly:mon,wed,fri", "weekly:tue,thu,sat",
-        "weekly:sat", "weekly:sun", "biweekly:even", "biweekly:odd", "monthly:1",
+        "weekly:sat", "weekly:sun", "biweekly:even", "biweekly:odd", "monthly:1", "every:61",
     ])
     def test_create_chore_accepts_ui_presets(self, client, recurrence):
         resp = client.post("/api/chores/", json={"name": "Preset", "recurrence": recurrence})

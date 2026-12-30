@@ -18,10 +18,11 @@ const CATEGORY_META = {
   cleaning: { label: 'Cleaning', icon: '🧹' },
   trash:    { label: 'Trash',    icon: '🗑️' },
   cooking:  { label: 'Cooking',  icon: '🍳' },
+  upkeep:   { label: 'Upkeep',   icon: '🔧' },
   other:    { label: 'Other',    icon: '📦' },
 };
 
-const CATEGORY_ORDER = ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'other'];
+const CATEGORY_ORDER = ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'upkeep', 'other'];
 
 export default function ChoreList({ persons, activePerson, addToast, onQuickDone }) {
   const [chores, setChores] = useState([]);
@@ -342,6 +343,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                     <option value="cleaning">🧹 Cleaning</option>
                     <option value="trash">🗑 Trash</option>
                     <option value="cooking">🍳 Cooking</option>
+                    <option value="upkeep">🔧 Upkeep</option>
                     <option value="other">📦 Other</option>
                   </select>
                 </div>

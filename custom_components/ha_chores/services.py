@@ -28,7 +28,7 @@ SERVICE_LIST_CHORES = "list_chores"
 SERVICE_LEADERBOARD = "leaderboard"
 SERVICE_UNDO = "undo"
 
-_VALID_CATEGORIES = ["dishes", "laundry", "cleaning", "trash", "cooking", "other"]
+_VALID_CATEGORIES = ["dishes", "laundry", "cleaning", "trash", "cooking", "upkeep", "other"]
 _VALID_DIFFICULTIES = ["easy", "medium", "hard"]
 _VALID_ASSIGNMENT_MODES = ["manual", "rotation", "claim"]
 

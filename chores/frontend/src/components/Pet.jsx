@@ -155,6 +155,7 @@ const CATEGORY_LABEL = {
   cleaning: 'Cleaning',
   trash: 'Trash',
   cooking: 'Cooking',
+  upkeep: 'Upkeep',
   other: 'Other',
 };
 

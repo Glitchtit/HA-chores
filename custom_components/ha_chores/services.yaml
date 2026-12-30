@@ -63,6 +63,7 @@ create_chore:
             - cleaning
             - trash
             - cooking
+            - upkeep
             - other
     recurrence:
       name: Recurrence

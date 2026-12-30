@@ -9,6 +9,7 @@ export const RECURRENCE_OPTIONS = [
   { value: 'biweekly:even', label: 'Every even week (Friday)' },
   { value: 'biweekly:odd', label: 'Every odd week (Friday)' },
   { value: 'monthly:1', label: 'Monthly (1st)' },
+  { value: 'every:61', label: 'Every 2 months' },
 ];
 
 export function recurrenceOptions(current) {

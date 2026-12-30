@@ -1,3 +1,9 @@
+## 0.19.0
+
+- New chore category: 🔧 Upkeep, for looking after the machines and pipes at home
+- New repeat option: "Every 2 months" (every 61 days, counted from the day the chore was created)
+- Integration 0.5.26: the add chore action accepts the Upkeep category
+
 ## 0.18.5
 
 - On a phone, the keyboard no longer closes itself right after you tap the pet chat field (new in 0.18.4)

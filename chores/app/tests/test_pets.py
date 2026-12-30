@@ -207,7 +207,7 @@ class TestPetsAPI:
         assert 0 <= data["happiness"] <= 100
         assert 0 <= data["cleanliness"] <= 100
         assert set(data["mess_counts"].keys()) == {
-            "dishes", "laundry", "cleaning", "trash", "cooking", "other",
+            "dishes", "laundry", "cleaning", "trash", "cooking", "upkeep", "other",
         }
         assert data["mood"] in {"ecstatic", "happy", "meh", "sad"}
 
