@@ -1,3 +1,7 @@
+## 0.18.5
+
+- On a phone, the keyboard no longer closes itself right after you tap the pet chat field (new in 0.18.4)
+
 ## 0.18.4
 
 - On a phone, the pet chat goes back to its normal size when you close the keyboard. With an older Home Assistant app or Android System WebView it does so when you next tap or scroll outside the field

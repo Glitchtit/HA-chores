@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api';
-import { blurWithKeyboard } from '../utils/keyboard';
+import { watchKeyboard } from '../utils/keyboard';
 import { toJpeg } from '../utils/picture';
 import PictureZoom from './PictureZoom';
 
@@ -58,8 +58,10 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   useEffect(() => {
     if (!typing) return undefined;
     cardRef.current.scrollIntoView({ block: 'start' });
-    return blurWithKeyboard(fieldRef.current);
+    return watchKeyboard(fieldRef.current, () => setTyping(false));
   }, [typing]);
+
+  const startTyping = () => setTyping(window.matchMedia('(pointer: coarse)').matches);
 
   // Buttons next to the field don't take its focus: the card would grow back under the finger
   const keepFocus = (e) => { if (typing && e.target.tagName !== 'INPUT') e.preventDefault(); };
@@ -180,7 +182,8 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             <input
               ref={fieldRef}
               onPaste={e => { if (attach(e.clipboardData.files)) e.preventDefault(); }}
-              onFocus={() => setTyping(window.matchMedia('(pointer: coarse)').matches)}
+              onFocus={startTyping}
+              onClick={startTyping} // the keyboard can close and reopen without the focus moving
               onBlur={() => setTyping(false)}
               value={draft}
               onChange={e => setDraft(e.target.value)}

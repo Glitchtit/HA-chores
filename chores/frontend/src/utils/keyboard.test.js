@@ -1,50 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blurWithKeyboard } from './keyboard.js';
+import { watchKeyboard } from './keyboard.js';
 
-function setup() {
+function setup(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const viewport = Object.assign(new EventTarget(), { height: 800, scale: 1 });
   const page = new EventTarget();
-  const field = { blurs: 0, blur() { this.blurs += 1; } };
-  const stop = blurWithKeyboard(field, viewport, page);
+  const seen = { blurs: 0, closes: 0 };
+  const stop = watchKeyboard({ blur() { seen.blurs += 1; } }, () => { seen.closes += 1; }, viewport, page);
   const resize = (height, scale = 1) => {
     Object.assign(viewport, { height, scale });
     viewport.dispatchEvent(new Event('resize'));
   };
-  return { field, page, resize, stop };
+  const settle = () => t.mock.timers.tick(300);
+  const drag = () => page.dispatchEvent(new Event('touchmove'));
+  return { seen, resize, settle, drag, stop };
 }
 
-test('blurs when the keyboard closes, not while it opens or changes a little', () => {
-  const { field, resize } = setup();
-  [700, 500, 450, 500].forEach(h => resize(h));
-  assert.equal(field.blurs, 0);
+test('sees the keyboard close, not a small change while it is open', (t) => {
+  const { seen, resize, settle } = setup(t);
+  for (const h of [700, 450, 500]) { resize(h); settle(); }
+  assert.equal(seen.closes, 0);
+  resize(600);
   resize(800);
-  assert.equal(field.blurs, 1);
+  settle();
+  assert.deepEqual(seen, { blurs: 0, closes: 1 });
 });
 
-test('pinch zoom is not a keyboard', () => {
-  const { field, resize } = setup();
+test('opening may overshoot or bounce: some apps shrink the page twice', (t) => {
+  const { seen, resize, settle } = setup(t);
+  [600, 200, 100, 450].forEach(h => resize(h));
+  settle();
+  [800, 450].forEach(h => resize(h));
+  settle();
+  resize(100); // slow enough to settle halfway
+  settle();
+  resize(450);
+  settle();
+  assert.deepEqual(seen, { blurs: 0, closes: 0 });
+});
+
+test('pinch zoom is not a keyboard', (t) => {
+  const { seen, resize, settle } = setup(t);
   resize(400, 2);
   resize(800, 1);
-  assert.equal(field.blurs, 0);
+  settle();
+  assert.equal(seen.closes, 0);
 });
 
-test('a drag blurs only when the viewport does not show the keyboard', () => {
-  const silent = setup();
-  silent.page.dispatchEvent(new Event('touchmove'));
-  assert.equal(silent.field.blurs, 1);
-
-  const { field, page, resize } = setup();
+test('a drag blurs only when the viewport does not show the keyboard', (t) => {
+  const { seen, resize, drag } = setup(t);
+  drag();
+  assert.equal(seen.blurs, 1);
   resize(450);
-  page.dispatchEvent(new Event('touchmove'));
-  assert.equal(field.blurs, 0);
+  drag();
+  assert.equal(seen.blurs, 1);
 });
 
-test('stops watching', () => {
-  const { field, page, resize, stop } = setup();
-  stop();
+test('stops watching', (t) => {
+  const { seen, resize, settle, drag, stop } = setup(t);
   resize(450);
   resize(800);
-  page.dispatchEvent(new Event('touchmove'));
-  assert.equal(field.blurs, 0);
+  stop();
+  settle();
+  drag();
+  assert.deepEqual(seen, { blurs: 0, closes: 0 });
 });
