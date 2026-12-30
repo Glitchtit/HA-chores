@@ -1,6 +1,7 @@
 """Chores – Pydantic request/response models."""
 
 from __future__ import annotations
+import json
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 
@@ -74,14 +75,36 @@ MAX_SUBTASKS = 20
 MAX_SUBTASK_LENGTH = 100
 
 
+class Subtask(BaseModel):
+    name: str
+    person: Optional[str] = None  # None: whoever has the chore
+
+
 def clean_subtasks(value):
     """Trim the task names and drop blanks and duplicates, keeping the order."""
-    names = list(dict.fromkeys(n for n in (v.strip() for v in value or []) if n))
-    if len(names) > MAX_SUBTASKS:
+    tasks = {}
+    for item in value or []:
+        task = Subtask(name=item) if isinstance(item, str) else item
+        name = task.name.strip()
+        if name:
+            tasks.setdefault(name, Subtask(name=name, person=task.person or None))
+    if len(tasks) > MAX_SUBTASKS:
         raise ValueError(f"A chore can have at most {MAX_SUBTASKS} smaller tasks.")
-    if any(len(n) > MAX_SUBTASK_LENGTH for n in names):
+    if any(len(n) > MAX_SUBTASK_LENGTH for n in tasks):
         raise ValueError(f"A smaller task can be at most {MAX_SUBTASK_LENGTH} characters.")
-    return names
+    return list(tasks.values())
+
+
+def read_subtasks(stored: str | None) -> list[dict]:
+    """A chore's tasks as [{name, person}]; 0.20.0 stored bare names."""
+    return [{"name": t, "person": None} if isinstance(t, str) else t
+            for t in json.loads(stored or "[]")]
+
+
+def read_ticks(stored: str | None) -> dict:
+    """An occurrence's ticks as {name: who ticked it}; 0.20.0 stored a list of names."""
+    ticks = json.loads(stored or "{}")
+    return dict.fromkeys(ticks) if isinstance(ticks, list) else ticks
 
 
 # ── Chore definitions ────────────────────────────────────────────────────────
@@ -98,7 +121,7 @@ class ChoreCreate(BaseModel):
     assignment_mode: AssignmentMode = "manual"
     rotation_order: Optional[list[str]] = None
     followup_chore_id: Optional[int] = None
-    subtasks: Optional[list[str]] = None
+    subtasks: Optional[list[Subtask | str]] = None
 
     @field_validator("recurrence")
     @classmethod
@@ -124,7 +147,7 @@ class ChoreUpdate(BaseModel):
     rotation_order: Optional[list[str]] = None
     active: Optional[bool] = None
     followup_chore_id: Optional[int] = None
-    subtasks: Optional[list[str]] = None
+    subtasks: Optional[list[Subtask | str]] = None
 
     @field_validator("recurrence")
     @classmethod
@@ -151,7 +174,7 @@ class Chore(BaseModel):
     rotation_order: Optional[list[str]]
     active: bool
     followup_chore_id: Optional[int]
-    subtasks: list[str] = []
+    subtasks: list[Subtask] = []
     created_at: str
     updated_at: str
 
@@ -168,6 +191,18 @@ class InstanceCreate(BaseModel):
 class SubtaskTick(BaseModel):
     name: str
     done: bool
+    person_id: Optional[str] = None
+
+
+class InstanceSubtask(Subtask):
+    done: bool
+    done_by: Optional[str] = None
+
+
+class HelperShare(BaseModel):
+    person_id: str
+    name: str
+    xp: int
 
 
 class InstanceComplete(BaseModel):
@@ -205,7 +240,7 @@ class ChoreInstance(BaseModel):
     chore_difficulty: Optional[str] = None
     chore_assignment_mode: Optional[str] = None
     chore_xp_reward: Optional[int] = None
-    subtasks: list[SubtaskTick] = []
+    subtasks: list[InstanceSubtask] = []
     can_undo: bool = False  # completed with an undo snapshot (0.8.15+)
 
 
@@ -276,6 +311,7 @@ class CompleteResult(BaseModel):
     """Enriched response from POST /assignments/{id}/complete."""
     instance: ChoreInstance
     xp_awarded: int
+    helpers: list[HelperShare] = []
     leveled_up: bool
     old_level: int
     new_level: int

@@ -128,6 +128,9 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
     setCompletingId(instanceId);
     try {
       const result = await api.completeInstance(instanceId, activePerson, '', removeOnUndo, true);
+      if (result.helpers?.length) {
+        addToast(`🤝 ${result.helpers.map(h => `${h.name} +${h.xp} XP`).join(', ')}`, 'success');
+      }
       if (result.followup_triggered && result.followup_name) {
         addToast(`🔗 "${result.followup_name}" is up for grabs, due tomorrow`, 'info');
       }
@@ -349,9 +352,9 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                         >
                           Claim 🙋
                         </button>
-                      ) : ci.chore_assignment_mode === 'claim' && ['claimed', 'overdue'].includes(ci.status) && ci.assigned_to && ci.assigned_to !== activePerson ? (
-                        <span className="px-3 py-2 text-xs text-gray-500 bg-gray-700 rounded-lg">
-                          Claimed
+                      ) : ci.assigned_to && ci.assigned_to !== activePerson ? (
+                        <span className="px-3 py-2 text-xs text-gray-400 bg-gray-700 rounded-lg">
+                          👤 {persons.find(p => p.entity_id === ci.assigned_to)?.name || 'Claimed'}
                         </span>
                       ) : (
                         <button
@@ -365,7 +368,7 @@ export default function Dashboard({ activePerson, persons, addToast, pendingQuic
                       )
                     }
                   </div>
-                  <Checklist instance={ci} addToast={addToast} />
+                  <Checklist instance={ci} activePerson={activePerson} persons={persons} addToast={addToast} />
                 </div>
               );
             })}

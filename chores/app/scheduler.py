@@ -312,8 +312,8 @@ def get_weekly_summary_data() -> list[dict]:
         ).fetchone()["cnt"]
 
         xp_earned = conn.execute(
-            """SELECT COALESCE(SUM(xp_awarded), 0) as total FROM chore_instances
-               WHERE completed_by = ? AND status = 'completed'
+            """SELECT COALESCE(SUM(xp), 0) as total FROM xp_earned
+               WHERE person_id = ?
                AND completed_at >= ?""",
             (p["entity_id"], week_start),
         ).fetchone()["total"]

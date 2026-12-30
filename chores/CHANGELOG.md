@@ -1,3 +1,9 @@
+## 0.21.0
+
+- Smaller tasks can belong to a person: pick one next to the task in the chore form. A chore with a task for you also shows in your Today's Chores and My Chores when it is somebody else's
+- Help pays. The chore's XP is split evenly over its tasks, and when Done is pressed, each task ticked by somebody else pays that person their share, with their own streak bonus. It counts on the leaderboard and keeps their streak alive. The rest goes to whoever presses Done, and Undo takes everything back
+- Integration 0.5.27: smaller tasks show in the Home Assistant to-do lists, each in the list of the person it belongs to. Check one off there to tick it. Needs a restart of Home Assistant
+
 ## 0.20.0
 
 - A bigger chore can hold smaller tasks. Write them in the chore form, one per line, and tick them off under Today's Chores or in My Chores. The chore shows how many are done, and starts with a fresh list each time it comes back

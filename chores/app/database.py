@@ -387,6 +387,23 @@ CREATE INDEX IF NOT EXISTS idx_pending_celebrations_person_unseen
     ON pending_celebrations(person_id, created_at)
     WHERE seen_at IS NULL;
 
+-- ── v0.21.0: XP of people who ticked tasks in somebody else's chore ─────────
+CREATE TABLE IF NOT EXISTS chore_shares (
+    instance_id INTEGER NOT NULL REFERENCES chore_instances(id) ON DELETE CASCADE,
+    person_id   TEXT    NOT NULL,
+    xp          INTEGER NOT NULL,
+    PRIMARY KEY (instance_id, person_id)
+);
+
+-- All chore XP, whoever earned it: every XP sum reads this.
+CREATE VIEW IF NOT EXISTS xp_earned AS
+    SELECT completed_by AS person_id, xp_awarded AS xp, completed_at
+    FROM chore_instances WHERE status = 'completed'
+    UNION ALL
+    SELECT s.person_id, s.xp, ci.completed_at
+    FROM chore_shares s JOIN chore_instances ci ON ci.id = s.instance_id
+    WHERE ci.status = 'completed';
+
 -- ── v0.4.3: Cosmetics shop ─────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS cosmetics (
     id            TEXT PRIMARY KEY,
@@ -589,7 +606,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("chore_instances", "created_by", "TEXT DEFAULT NULL"),
         # chore_instances columns (v0.8.12 — snapshot that lets a completion be undone)
         ("chore_instances", "undo", "TEXT DEFAULT NULL"),
-        # smaller tasks inside a chore (v0.20.0 — JSON lists of task names)
+        # smaller tasks inside a chore (v0.20.0 — JSON, see models.read_subtasks/read_ticks)
         ("chores", "subtasks", "TEXT DEFAULT NULL"),
         ("chore_instances", "subtasks_done", "TEXT DEFAULT NULL"),
         # pet_states columns (v0.4.2 — pet evolution stages: egg → baby → teen → adult → mythic)

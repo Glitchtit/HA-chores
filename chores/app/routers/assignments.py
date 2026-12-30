@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, BackgroundTasks
-from models import SubtaskTick, ChoreInstance, InstanceCreate, InstanceComplete, InstanceClaim, InstanceUndo, CompleteResult, BadgeResult, PowerUp
+from models import SubtaskTick, read_subtasks, read_ticks, ChoreInstance, InstanceCreate, InstanceComplete, InstanceClaim, InstanceUndo, CompleteResult, BadgeResult, PowerUp
 from database import get_connection
 from gamification import calculate_xp, update_streak, add_xp, check_and_award_badges, award_levelup_powerup, apply_powerup_to_xp
 import pets
@@ -20,11 +20,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/assignments", tags=["assignments"])
 
 
+# Theirs, nobody's, or somebody else's with a smaller task for them.
+_FOR_PERSON = """ AND (ci.assigned_to = ? OR ci.assigned_to IS NULL
+    OR EXISTS (SELECT 1 FROM json_tree(c.subtasks) WHERE key = 'person' AND atom = ?))"""
+
+
 def _row_to_instance(row) -> dict:
     d = {k: row[k] for k in row.keys() if k != "undo"}
-    done = json.loads(d.pop("subtasks_done", None) or "[]")
-    d["subtasks"] = [{"name": n, "done": n in done}
-                     for n in json.loads(d.pop("chore_subtasks", None) or "[]")]
+    ticks = read_ticks(d.pop("subtasks_done", None))
+    d["subtasks"] = [{**t, "done": t["name"] in ticks, "done_by": ticks.get(t["name"])}
+                     for t in read_subtasks(d.pop("chore_subtasks", None))]
     if "undo" in row.keys():
         d["can_undo"] = (row["status"] == "completed" and bool(row["undo"])
                          and "after" in json.loads(row["undo"]))
@@ -54,8 +59,8 @@ async def list_instances(
         query += f" AND ci.status IN ({placeholders})"
         params.extend(statuses)
     if person:
-        query += " AND (ci.assigned_to = ? OR ci.assigned_to IS NULL)"
-        params.append(person)
+        query += _FOR_PERSON
+        params += [person, person]
     if due_date:
         query += " AND ci.due_date = ?"
         params.append(due_date)
@@ -84,8 +89,8 @@ async def today_instances(person: str | None = None):
     """
     params: list = [today.isoformat(), (today + timedelta(days=1)).isoformat()]
     if person:
-        query += " AND (ci.assigned_to = ? OR ci.assigned_to IS NULL)"
-        params.append(person)
+        query += _FOR_PERSON
+        params += [person, person]
     query += " ORDER BY ci.due_date ASC, c.name ASC"
     rows = conn.execute(query, params).fetchall()
     return [_row_to_instance(r) for r in rows]
@@ -152,6 +157,59 @@ async def claim_instance(instance_id: int, body: InstanceClaim):
     return _row_to_instance(updated)
 
 
+def _split_xp(conn, row, completed_by: str) -> tuple[int, dict[str, int]]:
+    """The chore's base XP as (for whoever pressed Done, {helper: share}).
+
+    Each task is worth an even part. A task ticked by somebody else pays them;
+    everything else stays with whoever pressed Done.
+    """
+    names = [t["name"] for t in read_subtasks(row["chore_subtasks"])]
+    ticks = read_ticks(row["subtasks_done"])
+    counts: dict[str, int] = {}
+    for name in names:
+        who = ticks.get(name)
+        if who and who != completed_by:
+            counts[who] = counts.get(who, 0) + 1
+    shares = {who: round(row["xp_reward"] * n / len(names)) for who, n in counts.items()}
+    return max(0, row["xp_reward"] - sum(shares.values())), shares
+
+
+def _pay_helper(conn, instance_id: int, person_id: str, base_xp: int, now: str) -> dict | None:
+    """Pay one helper: their streak bonus, a kept streak and any level-up reward."""
+    person = conn.execute("SELECT * FROM persons WHERE entity_id = ?", (person_id,)).fetchone()
+    if not person or base_xp <= 0:
+        return None
+    xp = calculate_xp(base_xp, streak=person["current_streak"])
+    conn.execute(
+        "INSERT INTO chore_shares (instance_id, person_id, xp) VALUES (?, ?, ?)",
+        (instance_id, person_id, xp),
+    )
+    update_streak(person_id)
+    new_total, new_level, leveled_up = add_xp(person_id, xp)
+    if leveled_up:
+        from classes import CLASS_PICK_LEVEL
+        old_stage, new_stage = pets.compute_stage(person["xp_total"]), pets.compute_stage(new_total)
+        conn.execute(
+            "INSERT INTO pending_celebrations (person_id, payload) VALUES (?, ?)",
+            (person_id, json.dumps({
+                "old_level": person["level"],
+                "new_level": new_level,
+                "leveled_up": True,
+                "new_badges": [],
+                "powerup_earned": award_levelup_powerup(person_id, new_level),
+                "pet_evolved": new_stage != old_stage,
+                "old_stage": old_stage,
+                "new_stage": new_stage,
+                "class_pick_prompt": person["level"] < CLASS_PICK_LEVEL <= new_level
+                                     and not person["class_id"],
+                "source": "helper",
+                "completed_at": now,
+            }, default=str)),
+        )
+        conn.commit()
+    return {"person_id": person_id, "name": person["name"], "xp": xp}
+
+
 def apply_completion(
     conn,
     instance_row,
@@ -193,8 +251,9 @@ def apply_completion(
             class_id = person["class_id"]
         except (IndexError, KeyError):
             class_id = None
+    base_xp, shares = _split_xp(conn, row, completed_by)
     xp = calculate_xp(
-        base_xp=row["xp_reward"],
+        base_xp=base_xp,
         streak=streak,
         early=early,
         claimed=claimed,
@@ -219,6 +278,8 @@ def apply_completion(
 
     new_streak, _ = update_streak(completed_by)
     new_total, new_level, leveled_up = add_xp(completed_by, xp)
+    helpers = [h for h in (_pay_helper(conn, row["id"], who, share, now)
+                           for who, share in shares.items()) if h]
 
     earned_powerup = None
     if leveled_up:
@@ -268,7 +329,7 @@ def apply_completion(
             conn,
             completed_by=completed_by,
             chore_category=chore_category,
-            xp=xp,
+            xp=xp + sum(h["xp"] for h in helpers),
         )
     except Exception as e:
         logger.warning("Challenge bump failed: %s", e)
@@ -378,6 +439,7 @@ def apply_completion(
     return {
         "instance": _row_to_instance(updated),
         "xp_awarded": xp,
+        "helpers": helpers,
         "leveled_up": leveled_up,
         "old_level": old_level,
         "new_level": new_level,
@@ -401,7 +463,7 @@ async def complete_instance(instance_id: int, body: InstanceComplete, bg: Backgr
     conn = get_connection()
     row = conn.execute(
         """SELECT ci.*, c.xp_reward, c.assignment_mode, c.difficulty as chore_difficulty,
-                  c.category as chore_category, c.followup_chore_id
+                  c.category as chore_category, c.followup_chore_id, c.subtasks as chore_subtasks
            FROM chore_instances ci JOIN chores c ON ci.chore_id = c.id
            WHERE ci.id = ?""",
         (instance_id,),
@@ -506,15 +568,22 @@ async def tick_subtask(instance_id: int, body: SubtaskTick):
         raise HTTPException(404, "Instance not found")
     if row["status"] in ("completed", "skipped"):
         raise HTTPException(400, f"This chore is already {row['status']}")
-    names = json.loads(row["chore_subtasks"] or "[]")
+    names = [t["name"] for t in read_subtasks(row["chore_subtasks"])]
     if body.name not in names:
         raise HTTPException(400, "This chore no longer has that task")
+    if body.person_id and not conn.execute(
+        "SELECT 1 FROM persons WHERE entity_id = ?", (body.person_id,)
+    ).fetchone():
+        raise HTTPException(400, "Unknown person")
 
-    ticked = set(json.loads(row["subtasks_done"] or "[]"))
-    (ticked.add if body.done else ticked.discard)(body.name)
+    ticks = read_ticks(row["subtasks_done"])
+    if body.done:
+        ticks.setdefault(body.name, body.person_id)  # whoever was first did it
+    else:
+        ticks.pop(body.name, None)
     conn.execute(
         "UPDATE chore_instances SET subtasks_done = ? WHERE id = ?",
-        (json.dumps([n for n in names if n in ticked]), instance_id),
+        (json.dumps({n: ticks[n] for n in names if n in ticks}), instance_id),
     )
     conn.commit()
     return _row_to_instance(conn.execute(query, (instance_id,)).fetchone())

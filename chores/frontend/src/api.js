@@ -39,8 +39,8 @@ export const completeInstance = (id, completedBy, notes = '', removeOnUndo = fal
     completed_by: completedBy, notes, remove_on_undo: removeOnUndo, shown_in_app: shownInApp,
   }).then(r => r.data);
 export const skipInstance = (id) => api.post(`/assignments/${id}/skip`).then(r => r.data);
-export const setSubtask = (id, name, done) =>
-  api.post(`/assignments/${id}/subtask`, { name, done }).then(r => r.data);
+export const setSubtask = (id, name, done, personId) =>
+  api.post(`/assignments/${id}/subtask`, { name, done, person_id: personId }).then(r => r.data);
 export const undoInstance = (id) => api.post(`/assignments/${id}/undo`, {}).then(r => r.data);
 export const assignInstance = (id, personId, assignedBy = null) =>
   api.post(`/assignments/${id}/assign`, { person_id: personId, assigned_by: assignedBy }).then(r => r.data);

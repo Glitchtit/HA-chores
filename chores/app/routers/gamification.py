@@ -44,13 +44,12 @@ def _monthly_leaderboard_rows(conn, month_str: str):
     return conn.execute(
         """SELECT
                p.*,
-               COALESCE(SUM(ci.xp_awarded), 0) AS xp_month,
+               COALESCE(SUM(e.xp), 0) AS xp_month,
                (SELECT COUNT(*) FROM person_badges pb WHERE pb.person_id = p.entity_id) AS badges_count
            FROM persons p
-           LEFT JOIN chore_instances ci
-               ON ci.completed_by = p.entity_id
-               AND ci.status = 'completed'
-               AND strftime('%Y-%m', ci.completed_at) = ?
+           LEFT JOIN xp_earned e
+               ON e.person_id = p.entity_id
+               AND strftime('%Y-%m', e.completed_at) = ?
            GROUP BY p.entity_id
            ORDER BY xp_month DESC""",
         (month_str,),
@@ -198,15 +197,15 @@ async def person_stats(entity_id: str):
         """SELECT COUNT(*) + 1 AS rank
            FROM persons p2
            LEFT JOIN (
-               SELECT completed_by, COALESCE(SUM(xp_awarded), 0) AS xp_month
-               FROM chore_instances
-               WHERE status = 'completed' AND strftime('%Y-%m', completed_at) = ?
-               GROUP BY completed_by
-           ) ci ON ci.completed_by = p2.entity_id
-           WHERE COALESCE(ci.xp_month, 0) > (
-               SELECT COALESCE(SUM(xp_awarded), 0)
-               FROM chore_instances
-               WHERE completed_by = ? AND status = 'completed'
+               SELECT person_id, SUM(xp) AS xp_month
+               FROM xp_earned
+               WHERE strftime('%Y-%m', completed_at) = ?
+               GROUP BY person_id
+           ) e ON e.person_id = p2.entity_id
+           WHERE COALESCE(e.xp_month, 0) > (
+               SELECT COALESCE(SUM(xp), 0)
+               FROM xp_earned
+               WHERE person_id = ?
                AND strftime('%Y-%m', completed_at) = ?
            )""",
         (month_str, entity_id, month_str),

@@ -132,9 +132,8 @@ def recompute_progress(conn, challenge: dict) -> int:
         ).fetchone()["c"] or 0
     elif gtype == "xp_total":
         cnt = conn.execute(
-            """SELECT COALESCE(SUM(xp_awarded), 0) AS c FROM chore_instances
-               WHERE status = 'completed'
-                 AND date(completed_at) BETWEEN ? AND ?""",
+            """SELECT COALESCE(SUM(xp), 0) AS c FROM xp_earned
+               WHERE date(completed_at) BETWEEN ? AND ?""",
             (start, end),
         ).fetchone()["c"] or 0
     elif gtype == "claims_total":

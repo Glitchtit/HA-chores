@@ -30,3 +30,13 @@ From the list "Upgrades for Chores app": break a bigger chore, such as "Weekend 
 ## Not included
 
 XP per task, assigning single tasks, reordering by drag, AI breakdown, and showing tasks in the Home Assistant to-do list or actions. The integration is not changed. Saved chores are not changed either: the tasks for "Weekend reset" are added after release.
+
+# Follow-up: shared tasks (Chores 0.21.0, integration 0.5.27)
+
+Approved by Thomas on 2026-12-31. Replaces "Not included" above for XP per task, assigning single tasks and the to-do lists.
+
+- **People.** A task can have a person, picked in the chore form; without one it belongs to whoever has the chore. A chore with a task for you shows in your Today and My Chores. Only its own person gets Done and Skip there.
+- **XP.** Paid when Done is pressed, never at a tick (paying at the tick would mean taking level-ups back on an untick). The chore's XP is split evenly over its tasks; a task ticked by somebody else pays that person. The rest goes to whoever presses Done, and is at least 1 XP. A helper gets their own streak bonus, a leaderboard entry, a kept streak and the usual level-up reward. Quests, badges, class bonus and power-up use count only for whoever presses Done. Undo takes all of it back.
+- **To-do lists.** Each open task is its own line in the list of the person it belongs to, "Clear sofa table (Weekend reset)". Checking it off ticks it for that person. It cannot be deleted there.
+- **Storage.** `chores.subtasks` holds `{name, person}` and `subtasks_done` maps a name to who ticked it; both still read the 0.20.0 form. `chore_shares` keeps the helpers' XP, and the view `xp_earned` is what every XP sum reads.
+- **Not included:** a reminder notification for a single task.

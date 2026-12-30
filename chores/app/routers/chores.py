@@ -3,7 +3,7 @@
 from __future__ import annotations
 import json
 from fastapi import APIRouter, HTTPException
-from models import ChoreCreate, ChoreUpdate, Chore
+from models import ChoreCreate, ChoreUpdate, Chore, read_subtasks
 from database import get_connection
 from scheduler import generate_instances
 from gamification import validate_and_revoke_badges
@@ -21,7 +21,7 @@ def _row_to_chore(row) -> dict:
     return {
         **{k: row[k] for k in row.keys()},
         "rotation_order": rotation,
-        "subtasks": json.loads(row["subtasks"] or "[]"),
+        "subtasks": read_subtasks(row["subtasks"]),
         "active": bool(row["active"]),
         "followup_chore_id": row["followup_chore_id"] if "followup_chore_id" in row.keys() else None,
     }
@@ -59,7 +59,7 @@ async def create_chore(body: ChoreCreate):
             body.name, body.description, body.icon, body.xp_reward,
             body.difficulty, body.category, body.recurrence, body.estimated_minutes,
             body.assignment_mode, rotation_json, body.followup_chore_id,
-            json.dumps(body.subtasks or []),
+            json.dumps([t.model_dump() for t in body.subtasks or []]),
         ),
     )
     conn.commit()

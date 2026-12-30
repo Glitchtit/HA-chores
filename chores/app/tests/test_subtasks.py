@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 def client(tmp_db):
     from main import app
     with TestClient(app) as c:
-        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.a', 'A')")
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.a', 'A'), ('person.b', 'B')")
         tmp_db.commit()
         yield c
 
@@ -22,14 +22,19 @@ def _chore(client, subtasks=("Laundry", "Dishes", "Table")):
     return client.post("/api/chores/", json={"name": "Reset", "subtasks": list(subtasks)}).json()
 
 
+def _names(client, chore):
+    return [t["name"] for t in client.get(f"/api/chores/{chore['id']}").json()["subtasks"]]
+
+
 def _schedule(client, chore_id, days=0):
     return client.post("/api/assignments/", json={
         "chore_id": chore_id, "due_date": (date.today() + timedelta(days=days)).isoformat(),
     }).json()["id"]
 
 
-def _tick(client, instance_id, name, done=True):
-    return client.post(f"/api/assignments/{instance_id}/subtask", json={"name": name, "done": done})
+def _tick(client, instance_id, name, done=True, person=None):
+    return client.post(f"/api/assignments/{instance_id}/subtask",
+                       json={"name": name, "done": done, "person_id": person})
 
 
 def _done(client, instance_id):
@@ -39,11 +44,11 @@ def _done(client, instance_id):
 
 def test_list_is_cleaned_and_kept(client):
     chore = _chore(client, ["  Laundry ", "", "Dishes", "Laundry"])
-    assert chore["subtasks"] == ["Laundry", "Dishes"]
+    assert _names(client, chore) == ["Laundry", "Dishes"]
     client.put(f"/api/chores/{chore['id']}", json={"name": "Renamed"})
-    assert client.get(f"/api/chores/{chore['id']}").json()["subtasks"] == ["Laundry", "Dishes"]
+    assert _names(client, chore) == ["Laundry", "Dishes"]
     client.put(f"/api/chores/{chore['id']}", json={"subtasks": []})
-    assert client.get(f"/api/chores/{chore['id']}").json()["subtasks"] == []
+    assert _names(client, chore) == []
 
 
 def test_chore_without_list(client):
@@ -62,8 +67,8 @@ def test_tick_and_untick_only_this_occurrence(client):
     first, second = _schedule(client, chore["id"]), _schedule(client, chore["id"], 7)
     assert _tick(client, first, "Laundry").status_code == 200
     resp = _tick(client, first, "Dishes")
-    assert resp.json()["subtasks"] == [
-        {"name": "Laundry", "done": True}, {"name": "Dishes", "done": True}, {"name": "Table", "done": False},
+    assert [(t["name"], t["done"]) for t in resp.json()["subtasks"]] == [
+        ("Laundry", True), ("Dishes", True), ("Table", False),
     ]
     _tick(client, first, "Laundry", False)
     assert _done(client, first) == {"Laundry": False, "Dishes": True, "Table": False}
@@ -103,3 +108,104 @@ def test_refused(client):
     assert _tick(client, inst, "Nope").status_code == 400
     client.post(f"/api/assignments/{inst}/skip")
     assert _tick(client, inst, "Laundry").status_code == 400
+
+
+# ── Shared tasks (0.21.0) ────────────────────────────────────────────────────
+
+def _complete(client, instance_id, person="person.a"):
+    return client.post(f"/api/assignments/{instance_id}/complete", json={"completed_by": person}).json()
+
+
+def _month_xp(client):
+    return {e["entity_id"]: e["xp_month"] for e in client.get("/api/gamification/leaderboard").json()["entries"]}
+
+
+def _xp(conn, person):
+    return conn.execute("SELECT xp_total FROM persons WHERE entity_id = ?", (person,)).fetchone()[0]
+
+
+def _shared_chore(client, xp=20):
+    return client.post("/api/chores/", json={"name": "Reset", "xp_reward": xp, "subtasks": [
+        "Laundry", {"name": "Dishes", "person": "person.b"}, {"name": "Table", "person": ""},
+    ]}).json()
+
+
+def test_helper_sees_a_chore_with_a_task_for_them(client):
+    chore = _shared_chore(client)
+    assert [t["person"] for t in chore["subtasks"]] == [None, "person.b", None]
+    client.post("/api/assignments/", json={
+        "chore_id": chore["id"], "due_date": date.today().isoformat(), "assigned_to": "person.a"})
+    plain = _chore(client)
+    client.post("/api/assignments/", json={
+        "chore_id": plain["id"], "due_date": date.today().isoformat(), "assigned_to": "person.a"})
+    for path in ("/api/assignments/today", "/api/assignments/"):
+        assert len(client.get(path, params={"person": "person.a"}).json()) == 2
+        assert [i["chore_id"] for i in client.get(path, params={"person": "person.b"}).json()] == [chore["id"]]
+
+
+def test_ticks_remember_the_first_person(client):
+    inst = _schedule(client, _chore(client)["id"])
+    _tick(client, inst, "Table", person="person.b")
+    tasks = _tick(client, inst, "Table", person="person.a").json()["subtasks"]
+    assert [t["done_by"] for t in tasks] == [None, None, "person.b"]
+    assert _tick(client, inst, "Table", person="person.nobody").status_code == 400
+
+
+def test_helper_gets_a_share_and_undo_takes_it_back(client, tmp_db):
+    inst = _schedule(client, _shared_chore(client)["id"])
+    _tick(client, inst, "Laundry", person="person.a")
+    _tick(client, inst, "Dishes", person="person.b")
+    result = _complete(client, inst)
+    assert result["xp_awarded"] == 13
+    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 7}]
+    assert _xp(tmp_db, "person.b") == 7
+    assert _month_xp(client) == {"person.a": 13, "person.b": 7}
+    streak = tmp_db.execute("SELECT current_streak FROM persons WHERE entity_id = 'person.b'").fetchone()[0]
+    assert streak == 1
+
+    assert client.post(f"/api/assignments/{inst}/undo", json={}).status_code == 200
+    assert _month_xp(client) == {"person.a": 0, "person.b": 0}
+    assert (_xp(tmp_db, "person.a"), _xp(tmp_db, "person.b")) == (0, 0)
+    assert tmp_db.execute("SELECT count(*) FROM chore_shares").fetchone()[0] == 0
+    assert _complete(client, inst)["helpers"][0]["xp"] == 7
+
+
+def test_own_and_nameless_ticks_pay_whoever_presses_done(client):
+    inst = _schedule(client, _shared_chore(client)["id"])
+    _tick(client, inst, "Laundry")
+    _tick(client, inst, "Dishes", person="person.a")
+    result = _complete(client, inst)
+    assert (result["xp_awarded"], result["helpers"]) == (20, [])
+
+
+def test_helper_did_everything(client, tmp_db):
+    inst = _schedule(client, _shared_chore(client)["id"])
+    for name in ("Laundry", "Dishes", "Table"):
+        _tick(client, inst, name, person="person.b")
+    result = _complete(client, inst)
+    assert (result["xp_awarded"], _xp(tmp_db, "person.b")) == (1, 20)
+
+
+def test_helper_streak_bonus_and_level_up_reward(client, tmp_db):
+    tmp_db.execute("UPDATE persons SET xp_total = 95, current_streak = 10 WHERE entity_id = 'person.b'")
+    tmp_db.commit()
+    inst = _schedule(client, _shared_chore(client)["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    assert _complete(client, inst)["helpers"][0]["xp"] == 14
+    count = lambda table: tmp_db.execute(
+        f"SELECT count(*) FROM {table} WHERE person_id = 'person.b'").fetchone()[0]
+    assert (count("person_powerups"), count("pending_celebrations")) == (1, 1)
+    client.post(f"/api/assignments/{inst}/undo", json={})
+    assert (count("person_powerups"), count("pending_celebrations"), _xp(tmp_db, "person.b")) == (0, 0, 95)
+
+
+def test_reads_lists_saved_by_0_20_0(client, tmp_db):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    tmp_db.execute("""UPDATE chores SET subtasks = '["Laundry", "Dishes"]'""")
+    tmp_db.execute("""UPDATE chore_instances SET subtasks_done = '["Dishes"]'""")
+    tmp_db.commit()
+    assert _names(client, chore) == ["Laundry", "Dishes"]
+    assert _done(client, inst) == {"Laundry": False, "Dishes": True}
+    assert client.get("/api/assignments/today", params={"person": "person.b"}).status_code == 200
+    assert _complete(client, inst)["helpers"] == []

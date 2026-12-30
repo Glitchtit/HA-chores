@@ -30,7 +30,10 @@ export default function MyChores({ activePerson, persons, addToast }) {
       });
       // Only show chores actually assigned/claimed/completed by this person
       const mine = data.filter(ci =>
-        ci.assigned_to === activePerson || ci.completed_by === activePerson
+        ci.assigned_to === activePerson || ci.completed_by === activePerson ||
+        // somebody else's open chore with a smaller task for me
+        (['pending', 'claimed', 'overdue'].includes(ci.status) &&
+          ci.subtasks?.some(t => t.person === activePerson))
       );
       // Completed view: newest completion first (completed_at is ISO, so a
       // lexicographic compare orders chronologically).
@@ -69,7 +72,7 @@ export default function MyChores({ activePerson, persons, addToast }) {
         api.completeInstance(id, activePerson, '', false, true),
         statsBeforePromise,
       ]);
-      addToast(`✅ +${result.xp_awarded} XP${result.leveled_up ? ' · LEVEL UP! 🎉' : ''}`, 'success');
+      addToast(`✅ +${result.xp_awarded} XP${result.leveled_up ? ' · LEVEL UP! 🎉' : ''}${(result.helpers || []).map(h => ` · 🤝 ${h.name} +${h.xp} XP`).join('')}`, 'success');
       const oldXP = statsBefore ? statsBefore.xp_total % 100 : 0;
       const newXP = ((statsBefore ? statsBefore.xp_total : 0) + result.xp_awarded) % 100;
       triggerEffects(result, doneButtonRefs.current[id], null, oldXP, newXP);
@@ -196,11 +199,12 @@ export default function MyChores({ activePerson, persons, addToast }) {
                   </div>
 
                   {ci.status !== 'completed' && ci.status !== 'skipped' && (
-                    <Checklist instance={ci} addToast={addToast} />
+                    <Checklist instance={ci} activePerson={activePerson} persons={persons} addToast={addToast} />
                   )}
 
-                  {/* Actions */}
-                  {ci.status !== 'completed' && ci.status !== 'skipped' && (
+                  {/* Actions — not on somebody else's chore I only have a task in */}
+                  {ci.status !== 'completed' && ci.status !== 'skipped' &&
+                    (!ci.assigned_to || ci.assigned_to === activePerson) && (
                     <div className="flex gap-2 mt-3">
                       {!ci.assigned_to && (
                         <button

@@ -142,6 +142,7 @@ def undo_completion(conn, instance_id: int, snap: dict, *, remove_instance: bool
                 "DELETE FROM chore_instances WHERE id = ? AND status IN ('pending', 'claimed')",
                 (followup,),
             )
+        conn.execute("DELETE FROM chore_shares WHERE instance_id = ?", (instance_id,))
         if remove_instance:
             conn.execute("DELETE FROM chore_instances WHERE id = ?", (instance_id,))
         else:

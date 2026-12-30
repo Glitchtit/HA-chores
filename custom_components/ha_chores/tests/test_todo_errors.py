@@ -222,3 +222,38 @@ def test_todo_item_due_date_is_parsed_not_shown(entity):
 
     assert by_uid["2"].due is None
     assert by_uid["3"].due is None
+
+
+# --- smaller tasks -----------------------------------------------------------
+
+
+def test_smaller_tasks_are_items_of_the_person_they_belong_to(entity):
+    def inst(iid, assigned_to, *tasks):
+        return {"id": iid, "assigned_to": assigned_to, "chore_name": "Reset ", "status": "pending",
+                "due_date": "2026-12-12", "subtasks": [
+                    {"name": n, "person": p, "done": d} for n, p, d in tasks]}
+
+    entity.coordinator.data = {"instances": [
+        inst(1, "person.anna", ("Table", None, False), ("Dishes", "person.bo", False), ("Beds", None, True)),
+        inst(2, "person.bo", ("Laundry", "person.anna", False), ("Floor", None, False)),
+        inst(3, None, ("Windows", None, False)),
+    ]}
+    assert [(i.uid, i.summary) for i in entity.todo_items if ":" in i.uid] == [
+        ("1:Table", "Table (Reset)"), ("2:Laundry", "Laundry (Reset)"),
+    ]
+    assert [i.uid for i in entity.todo_items if ":" not in i.uid] == ["1"]
+
+
+def test_checking_off_a_smaller_task_ticks_it(entity):
+    _FakeClient.response = _response(200)
+    asyncio.run(entity.async_update_todo_item(_done("7:Wash: whites")))
+    url, body = _FakeClient.posts[0][0], _FakeClient.posts[0][1]
+    assert url == f"{ADDON_URL}/api/assignments/7/subtask"
+    assert body == {"name": "Wash: whites", "done": True, "person_id": "person.anna"}
+    assert entity.refreshed == [True]
+
+
+def test_smaller_tasks_cannot_be_deleted(entity):
+    with pytest.raises(HomeAssistantError, match="can't be deleted"):
+        asyncio.run(entity.async_delete_todo_items(["7", "7:Table"]))
+    assert _FakeClient.posts == []

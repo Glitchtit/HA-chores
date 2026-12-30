@@ -32,7 +32,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
     name: '', description: '', icon: '🧹', xp_reward: 10,
     difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
     assignment_mode: 'manual', rotation_order: [],
-    followup_chore_id: '', subtasks: '',
+    followup_chore_id: '', subtasks: [],
   });
   const [assignChore, setAssignChore] = useState(null); // chore being assigned
   const [assignForm, setAssignForm] = useState({ person_id: '', due_date: '' });
@@ -69,12 +69,19 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       name: '', description: '', icon: '🧹', xp_reward: 10,
       difficulty: 'medium', category: 'other', recurrence: '', estimated_minutes: '',
       assignment_mode: 'manual', rotation_order: [],
-      followup_chore_id: '', subtasks: '',
+      followup_chore_id: '', subtasks: [],
     });
     setEditId(null);
     setShowForm(false);
     setXpTouched(false);
   };
+
+  const addSubtask = () => setForm(f => (
+    f.subtasks.length < 20 ? { ...f, subtasks: [...f.subtasks, { name: '', person: null }] } : f
+  ));
+  const setSubtask = (i, change) => setForm(f => ({
+    ...f, subtasks: f.subtasks.map((t, j) => (j === i ? { ...t, ...change } : t)),
+  }));
 
   const openEdit = (chore) => {
     setForm({
@@ -89,7 +96,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       assignment_mode: chore.assignment_mode,
       rotation_order: chore.rotation_order || [],
       followup_chore_id: chore.followup_chore_id ?? '',
-      subtasks: (chore.subtasks || []).join('\n'),
+      subtasks: chore.subtasks || [],
     });
     setEditId(chore.id);
     setShowForm(true);
@@ -109,7 +116,6 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       recurrence: form.recurrence || null,
       rotation_order: form.rotation_order.length > 0 ? form.rotation_order : null,
       followup_chore_id: form.followup_chore_id ? parseInt(form.followup_chore_id) : null,
-      subtasks: form.subtasks.split('\n'),
     };
     try {
       if (editId) {
@@ -311,19 +317,53 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                 />
               </div>
 
-              <div>
-                <label htmlFor="chore-subtasks" className="text-xs text-gray-400">
+              <fieldset className="min-w-0">
+                <legend className="text-xs text-gray-400">
                   Smaller tasks <span className="text-gray-600">(optional)</span>
-                </label>
-                <textarea
-                  id="chore-subtasks"
-                  value={form.subtasks}
-                  onChange={e => setForm(f => ({ ...f, subtasks: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-3 py-2 h-20"
-                  placeholder={'Clear sofa table\nPut dishes to dishwasher'}
-                />
-                <p className="text-xs text-gray-500">One per line, up to 20. Tick them off as you go; Done still gives the XP.</p>
-              </div>
+                </legend>
+                <div className="space-y-3">
+                  {form.subtasks.map((t, i) => (
+                    <div key={i} className="flex flex-wrap sm:flex-nowrap gap-2">
+                      <input
+                        value={t.name}
+                        onChange={e => setSubtask(i, { name: e.target.value })}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSubtask(); } }}
+                        autoFocus={!t.name}
+                        maxLength={100}
+                        aria-label={`Task ${i + 1}`}
+                        placeholder="Clear sofa table"
+                        className="basis-full sm:basis-0 flex-1 min-w-0 bg-gray-700 rounded px-3 py-2"
+                      />
+                      <select
+                        value={t.person || ''}
+                        onChange={e => setSubtask(i, { person: e.target.value || null })}
+                        aria-label={`Who does task ${i + 1}`}
+                        className="flex-1 min-w-0 bg-gray-700 rounded px-2 py-2 text-sm"
+                      >
+                        <option value="">Whoever has the chore</option>
+                        {persons.map(p => <option key={p.entity_id} value={p.entity_id}>{p.name}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, subtasks: f.subtasks.filter((_, j) => j !== i) }))}
+                        aria-label={`Remove task ${i + 1}`}
+                        className="px-2 text-gray-400 hover:text-red-400"
+                      >✕</button>
+                    </div>
+                  ))}
+                </div>
+                {form.subtasks.length < 20 && (
+                  <button type="button" onClick={addSubtask}
+                    className="mt-2 px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">
+                    Add task
+                  </button>
+                )}
+                {form.subtasks.length > 0 && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    Done pays the XP. Each task ticked by somebody else pays them an even share.
+                  </p>
+                )}
+              </fieldset>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
