@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api';
+import { blurWithKeyboard } from '../utils/keyboard';
 import { toJpeg } from '../utils/picture';
 import PictureZoom from './PictureZoom';
 
@@ -23,6 +24,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   const cardRef = useRef(null);
   const logRef = useRef(null);
   const fileRef = useRef(null);
+  const fieldRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -51,10 +53,12 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages, sending, typing]);
 
-  // The Home Assistant app doesn't tell the page about the keyboard, so move
+  // Not every Home Assistant app tells the page about the keyboard, so move
   // the field to the upper half instead of measuring.
   useEffect(() => {
-    if (typing) cardRef.current.scrollIntoView({ block: 'start' });
+    if (!typing) return undefined;
+    cardRef.current.scrollIntoView({ block: 'start' });
+    return blurWithKeyboard(fieldRef.current);
   }, [typing]);
 
   // Buttons next to the field don't take its focus: the card would grow back under the finger
@@ -174,6 +178,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
               📎
             </button>
             <input
+              ref={fieldRef}
               onPaste={e => { if (attach(e.clipboardData.files)) e.preventDefault(); }}
               onFocus={() => setTyping(window.matchMedia('(pointer: coarse)').matches)}
               onBlur={() => setTyping(false)}

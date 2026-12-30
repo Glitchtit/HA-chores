@@ -1,3 +1,7 @@
+## 0.18.4
+
+- On a phone, the pet chat goes back to its normal size when you close the keyboard. With an older Home Assistant app or Android System WebView it does so when you next tap or scroll outside the field
+
 ## 0.18.3
 
 - A pet no longer paints the same thing twice. It did not see in its chat that it had already shown a painting, so it offered to paint it again, and praise like "that is very magical" or a "yes" got you a second one
