@@ -160,8 +160,8 @@ async def claim_instance(instance_id: int, body: InstanceClaim):
 def _split_xp(conn, row, completed_by: str) -> tuple[int, dict[str, int]]:
     """The chore's base XP as (for whoever pressed Done, {helper: share}).
 
-    Each task is worth an even part. A task ticked by somebody else pays them;
-    everything else stays with whoever pressed Done.
+    Each task is worth an even part, rounded down; a task ticked by somebody
+    else pays them, and the rest stays with whoever pressed Done.
     """
     names = [t["name"] for t in read_subtasks(row["chore_subtasks"])]
     ticks = read_ticks(row["subtasks_done"])
@@ -170,7 +170,7 @@ def _split_xp(conn, row, completed_by: str) -> tuple[int, dict[str, int]]:
         who = ticks.get(name)
         if who and who != completed_by:
             counts[who] = counts.get(who, 0) + 1
-    shares = {who: round(row["xp_reward"] * n / len(names)) for who, n in counts.items()}
+    shares = {who: row["xp_reward"] * n // len(names) for who, n in counts.items()}
     return max(0, row["xp_reward"] - sum(shares.values())), shares
 
 
