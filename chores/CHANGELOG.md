@@ -1,3 +1,8 @@
+## 0.21.2
+
+- Pet chat: turning the phone while typing no longer closes the chat
+- Pet wishes: a wish that two pets made once each is no longer sent again every week after it runs out, unless a pet wishes it again
+
 ## 0.21.1
 
 - Backups: Home Assistant now stops Chores briefly while it backs it up and starts it again afterwards, so the database in a backup is always complete.
