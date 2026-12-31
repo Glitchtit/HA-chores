@@ -150,8 +150,11 @@ def make_ready(conn: sqlite3.Connection) -> int | None:
     old = {r[0] for r in conn.execute(
         "SELECT id FROM pet_wishes WHERE created_at <= datetime('now', ?) AND ready_at IS NULL",
         (f"-{LONE_DAYS} days",))}
-    wishes = [w for w in open_wishes(conn)
-              if w["status"] == "open" and (w["pressure"] >= MIN_PRESSURE or w["id"] in old)]
+    # A wish that was sent and expired comes back only if a pet wished it again since.
+    spent = {r[0] for r in conn.execute(
+        "SELECT id FROM pet_wishes WHERE ready_at IS NOT NULL AND COALESCE(last_at, '') <= ready_at")}
+    wishes = [w for w in open_wishes(conn) if w["status"] == "open" and w["id"] not in spent
+              and (w["pressure"] >= MIN_PRESSURE or w["id"] in old)]
     if not wishes:
         return None
     wish = wishes[0]
