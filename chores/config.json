@@ -1,6 +1,6 @@
 {
   "name": "Chores",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "slug": "ha_chores",
   "description": "Gamified household chore management with HA integration",
   "url": "https://github.com/Glitchtit/HA-chores",
@@ -13,6 +13,7 @@
   ],
   "startup": "application",
   "boot": "auto",
+  "backup": "cold",
   "admin": false,
   "panel_admin": false,
   "hassio_api": true,

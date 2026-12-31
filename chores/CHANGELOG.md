@@ -1,3 +1,7 @@
+## 0.21.1
+
+- Backups: Home Assistant now stops Chores briefly while it backs it up and starts it again afterwards, so the database in a backup is always complete.
+
 ## 0.21.0
 
 - Smaller tasks can belong to a person: pick one next to the task in the chore form. A chore with a task for you also shows in your Today's Chores and My Chores when it is somebody else's
