@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { watchKeyboard } from './keyboard.js';
 
-function setup(t) {
+function setup(t, start = { height: 800 }) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const viewport = Object.assign(new EventTarget(), { height: 800, scale: 1 });
+  const viewport = Object.assign(new EventTarget(), { scale: 1, ...start });
   const page = new EventTarget();
   const seen = { blurs: 0, closes: 0 };
   const stop = watchKeyboard({ blur() { seen.blurs += 1; } }, () => { seen.closes += 1; }, viewport, page);
-  const resize = (height, scale = 1) => {
-    Object.assign(viewport, { height, scale });
+  const resize = (height, scale = 1, width = viewport.width) => {
+    Object.assign(viewport, { height, scale, width });
     viewport.dispatchEvent(new Event('resize'));
   };
   const settle = () => t.mock.timers.tick(300);
@@ -55,6 +55,19 @@ test('a drag blurs only when the viewport does not show the keyboard', (t) => {
   resize(450);
   drag();
   assert.equal(seen.blurs, 1);
+});
+
+test('turning the phone is not the keyboard closing', (t) => {
+  const { seen, resize, settle, drag } = setup(t, { height: 360, width: 800 }); // landscape, no keyboard
+  resize(120); // the keyboard opens
+  settle();
+  resize(450, 1, 360); // turned to portrait, the keyboard is still open
+  settle();
+  drag();
+  assert.deepEqual(seen, { blurs: 0, closes: 0 });
+  resize(800); // the keyboard closes
+  settle();
+  assert.deepEqual(seen, { blurs: 0, closes: 1 });
 });
 
 test('stops watching', (t) => {
