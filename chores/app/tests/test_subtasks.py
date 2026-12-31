@@ -62,6 +62,16 @@ def test_limits(client, subtasks):
     assert client.post("/api/chores/", json={"name": "Big", "subtasks": subtasks}).status_code == 422
 
 
+def test_same_name_for_two_people_is_refused(client):
+    tasks = [{"name": "Tidy room", "person": "person.a"}, {"name": "Tidy room ", "person": "person.b"}]
+    r = client.post("/api/chores/", json={"name": "Rooms", "subtasks": tasks})
+    assert r.status_code == 422
+    assert "Each task needs its own name" in r.json()["detail"][0]["msg"]
+    chore = _chore(client, ["Tidy room"])
+    assert client.put(f"/api/chores/{chore['id']}", json={"subtasks": tasks}).status_code == 422
+    assert _names(client, chore) == ["Tidy room"]
+
+
 def test_tick_and_untick_only_this_occurrence(client):
     chore = _chore(client)
     first, second = _schedule(client, chore["id"]), _schedule(client, chore["id"], 7)
