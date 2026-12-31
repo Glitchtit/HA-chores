@@ -16,10 +16,19 @@ function topViewport() {
  * the field counts as being done typing, and blurs it. Returns a function that stops watching. */
 export function watchKeyboard(field, onClose, viewport = topViewport(), page = document) {
   const height = () => viewport.height * viewport.scale; // pinch zoom is not a keyboard
-  const start = height();
+  let start = height();
+  let width = viewport.width;
+  let resized = false; // the page has shrunk for the keyboard before it was turned
   let lowest = start;
   let timer;
   const onResize = () => {
+    if (viewport.width !== width) { // turned, or the window resized: not the keyboard
+      width = viewport.width;
+      resized ||= start - lowest >= KEYBOARD_PX;
+      start = lowest = height();
+      clearTimeout(timer);
+      return;
+    }
     lowest = Math.min(lowest, height());
     clearTimeout(timer);
     // Some apps shrink the page twice while the keyboard opens, so it dips and grows back
@@ -28,7 +37,7 @@ export function watchKeyboard(field, onClose, viewport = topViewport(), page = d
     }, SETTLE_MS);
   };
   const onDrag = (e) => {
-    if (e.target !== field && start - lowest < KEYBOARD_PX) field.blur();
+    if (e.target !== field && !resized && start - lowest < KEYBOARD_PX) field.blur();
   };
   viewport.addEventListener('resize', onResize);
   page.addEventListener('touchmove', onDrag, { passive: true });
