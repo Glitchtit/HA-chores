@@ -264,3 +264,56 @@ def test_reads_lists_saved_by_0_20_0(client, tmp_db):
     assert _done(client, inst) == {"Laundry": False, "Dishes": True}
     assert client.get("/api/assignments/today", params={"person": "person.b"}).status_code == 200
     assert _complete(client, inst)["helpers"] == []
+
+
+def test_renaming_a_task_keeps_its_tick_and_the_helpers_share(client):
+    chore = _shared_chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": [
+        "Laundry", {"name": "Wash dishes", "person": "person.b"}, "Table",
+    ]})
+    assert _done(client, inst) == {"Laundry": False, "Wash dishes": True, "Table": False}
+    result = _complete(client, inst)
+    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 6}]
+    assert result["xp_awarded"] == 14
+
+
+def test_capitals_follow_even_when_the_list_changes_length(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    _tick(client, inst, "Laundry")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["dishes", "Table", "Floor"]})
+    assert _done(client, inst) == {"dishes": True, "Table": False, "Floor": False}
+
+
+def test_a_replaced_task_in_a_longer_list_loses_its_tick(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes")
+    _tick(client, inst, "Table")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Laundry", "Floor", "Table", "Bins"]})
+    assert _done(client, inst) == {"Laundry": False, "Floor": False, "Table": True, "Bins": False}
+
+
+def test_reordering_and_renaming_together(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Laundry")
+    _tick(client, inst, "Table")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Table", "Dishes", "Do laundry"]})
+    # Table kept its name; Laundry's place now holds Table, so it is not a rename.
+    assert _done(client, inst) == {"Table": True, "Dishes": False, "Do laundry": False}
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Table", "Wash dishes", "Do laundry"]})
+    assert _done(client, inst) == {"Table": True, "Wash dishes": False, "Do laundry": False}
+
+
+def test_a_finished_occurrence_keeps_its_old_ticks(client, tmp_db):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes")
+    _complete(client, inst)
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Laundry", "Wash dishes", "Table"]})
+    stored = tmp_db.execute("SELECT subtasks_done FROM chore_instances WHERE id = ?", (inst,)).fetchone()[0]
+    assert "Dishes" in stored and "Wash dishes" not in stored

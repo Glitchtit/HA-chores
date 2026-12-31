@@ -3,7 +3,7 @@
 from __future__ import annotations
 import json
 from fastapi import APIRouter, HTTPException
-from models import ChoreCreate, ChoreUpdate, Chore, read_subtasks
+from models import ChoreCreate, ChoreUpdate, Chore, read_subtasks, read_ticks
 from database import get_connection
 from scheduler import generate_instances
 from gamification import validate_and_revoke_badges
@@ -68,6 +68,42 @@ async def create_chore(body: ChoreCreate):
     return await get_chore(cursor.lastrowid)
 
 
+def _renamed(old: list[str], new: list[str]) -> dict[str, str]:
+    """Which old task names became which new ones, so their ticks can follow.
+
+    A name that is still there stays itself. A name that is gone follows a new
+    name that differs only in capitals, or, when the list kept its length, the
+    new name in its place. Anything else counts as removed.
+    """
+    gone = [n for n in old if n not in new]
+    added = [n for n in new if n not in old]
+    moves = {n: n for n in old if n in new}
+    for name in gone:
+        same = next((n for n in added if n.casefold() == name.casefold()), None)
+        if same is None and len(old) == len(new) and new[old.index(name)] in added:
+            same = new[old.index(name)]
+        if same is not None:
+            moves[name] = same
+            added.remove(same)
+    return moves
+
+
+def _carry_ticks(conn, chore_id: int, old: list[str], new: list[str]) -> None:
+    """Keep today's ticks (and the helper's pay) when a task is only renamed."""
+    moves = _renamed(old, new)
+    if all(k == v for k, v in moves.items()):
+        return  # nothing renamed; ticks of removed tasks are ignored as before
+    for inst in conn.execute(
+        "SELECT id, subtasks_done FROM chore_instances WHERE chore_id = ? "
+        "AND status IN ('pending', 'claimed', 'overdue') AND subtasks_done IS NOT NULL",
+        (chore_id,),
+    ).fetchall():
+        ticks = read_ticks(inst["subtasks_done"])
+        kept = {moves[n]: who for n, who in ticks.items() if n in moves}
+        conn.execute("UPDATE chore_instances SET subtasks_done = ? WHERE id = ?",
+                     (json.dumps({n: kept[n] for n in new if n in kept}), inst["id"]))
+
+
 @router.put("/{chore_id}", response_model=Chore)
 async def update_chore(chore_id: int, body: ChoreUpdate):
     conn = get_connection()
@@ -81,6 +117,8 @@ async def update_chore(chore_id: int, body: ChoreUpdate):
             updates["rotation_order"] = json.dumps(value) if value else None
         elif field == "subtasks":
             updates["subtasks"] = json.dumps(value or [])
+            _carry_ticks(conn, chore_id, [t["name"] for t in read_subtasks(existing["subtasks"])],
+                         [t["name"] for t in value or []])
         elif field == "active":
             updates["active"] = 1 if value else 0
         else:
