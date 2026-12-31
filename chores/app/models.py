@@ -81,13 +81,21 @@ class Subtask(BaseModel):
 
 
 def clean_subtasks(value):
-    """Trim the task names and drop blanks and duplicates, keeping the order."""
+    """Trim the task names and drop blanks and duplicates, keeping the order.
+
+    Ticks are kept by name, so one name for two people would lose a task:
+    that is refused instead.
+    """
     tasks = {}
     for item in value or []:
         task = Subtask(name=item) if isinstance(item, str) else item
         name = task.name.strip()
-        if name:
-            tasks.setdefault(name, Subtask(name=name, person=task.person or None))
+        if not name:
+            continue
+        person = task.person or None
+        if name in tasks and tasks[name].person != person:
+            raise ValueError(f'Each task needs its own name: "{name}" is there twice.')
+        tasks.setdefault(name, Subtask(name=name, person=person))
     if len(tasks) > MAX_SUBTASKS:
         raise ValueError(f"A chore can have at most {MAX_SUBTASKS} smaller tasks.")
     if any(len(n) > MAX_SUBTASK_LENGTH for n in tasks):

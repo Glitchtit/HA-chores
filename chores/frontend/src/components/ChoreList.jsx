@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import * as api from '../api';
 import { localISODate } from '../utils/date';
 import { recurrenceOptions } from '../utils/recurrence';
+import { errorMessage } from '../utils/errors';
 
 const DIFFICULTY_COLORS = {
   easy: 'bg-emerald-600',
@@ -127,8 +128,8 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       }
       resetForm();
       load();
-    } catch {
-      addToast('Failed to save chore', 'error');
+    } catch (e) {
+      addToast(errorMessage(e, 'Failed to save chore'), 'error');
     } finally {
       savingRef.current = false;
       setSaving(false);

@@ -1,3 +1,9 @@
+## 0.21.3
+
+- Sharing a chore's smaller tasks no longer pays out more XP than the chore is worth
+- A chore can no longer have two smaller tasks with the same name for different people: saving says so, instead of quietly dropping one
+- Fixing a typo in a smaller task during the day keeps its tick, and the helper still gets paid for it
+
 ## 0.21.2
 
 - Pet chat: turning the phone while typing no longer closes the chat

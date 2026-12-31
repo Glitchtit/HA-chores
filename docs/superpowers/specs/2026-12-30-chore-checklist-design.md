@@ -21,7 +21,7 @@ From the list "Upgrades for Chores app": break a bigger chore, such as "Weekend 
 ## How (Claude's calls)
 
 - `chores.subtasks`: JSON list of task names. `chore_instances.subtasks_done`: JSON list of the ticked names. Both are added by the existing column migration; existing rows have no checklist.
-- An open chore shows the chore's current list. Rename a task and its tick is lost; the other ticks stay.
+- An open chore shows the chore's current list. Rename a task and its tick follows when only capitals changed, or when the list kept its length and the new name is in the old one's place (0.21.3, since ticks pay helpers); otherwise its tick is lost. The other ticks stay.
 - The server trims names and drops blanks and duplicates. Limits: 20 tasks, 100 characters each.
 - `POST /api/assignments/{id}/subtask` with `{name, done}`. 404 for an unknown occurrence, 400 for an unknown task or a completed or skipped occurrence.
 - One shared `Checklist` component for both screens. Real checkboxes with labels, so they work by keyboard and screen reader.

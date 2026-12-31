@@ -62,6 +62,16 @@ def test_limits(client, subtasks):
     assert client.post("/api/chores/", json={"name": "Big", "subtasks": subtasks}).status_code == 422
 
 
+def test_same_name_for_two_people_is_refused(client):
+    tasks = [{"name": "Tidy room", "person": "person.a"}, {"name": "Tidy room ", "person": "person.b"}]
+    r = client.post("/api/chores/", json={"name": "Rooms", "subtasks": tasks})
+    assert r.status_code == 422
+    assert "Each task needs its own name" in r.json()["detail"][0]["msg"]
+    chore = _chore(client, ["Tidy room"])
+    assert client.put(f"/api/chores/{chore['id']}", json={"subtasks": tasks}).status_code == 422
+    assert _names(client, chore) == ["Tidy room"]
+
+
 def test_tick_and_untick_only_this_occurrence(client):
     chore = _chore(client)
     first, second = _schedule(client, chore["id"]), _schedule(client, chore["id"], 7)
@@ -156,10 +166,10 @@ def test_helper_gets_a_share_and_undo_takes_it_back(client, tmp_db):
     _tick(client, inst, "Laundry", person="person.a")
     _tick(client, inst, "Dishes", person="person.b")
     result = _complete(client, inst)
-    assert result["xp_awarded"] == 13
-    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 7}]
-    assert _xp(tmp_db, "person.b") == 7
-    assert _month_xp(client) == {"person.a": 13, "person.b": 7}
+    assert result["xp_awarded"] == 14
+    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 6}]
+    assert _xp(tmp_db, "person.b") == 6
+    assert _month_xp(client) == {"person.a": 14, "person.b": 6}
     streak = tmp_db.execute("SELECT current_streak FROM persons WHERE entity_id = 'person.b'").fetchone()[0]
     assert streak == 1
 
@@ -167,7 +177,7 @@ def test_helper_gets_a_share_and_undo_takes_it_back(client, tmp_db):
     assert _month_xp(client) == {"person.a": 0, "person.b": 0}
     assert (_xp(tmp_db, "person.a"), _xp(tmp_db, "person.b")) == (0, 0)
     assert tmp_db.execute("SELECT count(*) FROM chore_shares").fetchone()[0] == 0
-    assert _complete(client, inst)["helpers"][0]["xp"] == 7
+    assert _complete(client, inst)["helpers"][0]["xp"] == 6
 
 
 def test_own_and_nameless_ticks_pay_whoever_presses_done(client):
@@ -186,12 +196,57 @@ def test_helper_did_everything(client, tmp_db):
     assert (result["xp_awarded"], _xp(tmp_db, "person.b")) == (1, 20)
 
 
+def test_shares_never_add_up_to_more_than_the_chore(client, tmp_db):
+    tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.c', 'C')")
+    tmp_db.commit()
+    chore = client.post("/api/chores/", json={"name": "Split", "xp_reward": 3, "subtasks": [
+        "W", "X", "Y", "Z",
+    ]}).json()
+    inst = _schedule(client, chore["id"])
+    for name in ("W", "X"):
+        _tick(client, inst, name, person="person.b")
+    for name in ("Y", "Z"):
+        _tick(client, inst, name, person="person.c")
+    result = _complete(client, inst)
+    assert result["xp_awarded"] == 1
+    assert sorted(h["xp"] for h in result["helpers"]) == [1, 1]
+    assert result["xp_awarded"] + sum(h["xp"] for h in result["helpers"]) == 3
+
+
+def test_three_people_split_three_xp(client, tmp_db):
+    tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.c', 'C')")
+    tmp_db.commit()
+    chore = client.post("/api/chores/", json={"name": "Split", "xp_reward": 3, "subtasks": [
+        "X", "Y", "Z",
+    ]}).json()
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "X")
+    _tick(client, inst, "Y", person="person.b")
+    _tick(client, inst, "Z", person="person.c")
+    result = _complete(client, inst)
+    assert result["xp_awarded"] == 1
+    assert sorted(h["xp"] for h in result["helpers"]) == [1, 1]
+    assert result["xp_awarded"] + sum(h["xp"] for h in result["helpers"]) == 3
+
+
+def test_odd_xp_rest_goes_to_whoever_presses_done(client, tmp_db):
+    chore = client.post("/api/chores/", json={"name": "Split", "xp_reward": 5, "subtasks": [
+        "X", "Y",
+    ]}).json()
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "X", person="person.b")
+    _tick(client, inst, "Y")
+    result = _complete(client, inst)
+    assert result["xp_awarded"] == 3
+    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 2}]
+
+
 def test_helper_streak_bonus_and_level_up_reward(client, tmp_db):
     tmp_db.execute("UPDATE persons SET xp_total = 95, current_streak = 10 WHERE entity_id = 'person.b'")
     tmp_db.commit()
     inst = _schedule(client, _shared_chore(client)["id"])
     _tick(client, inst, "Dishes", person="person.b")
-    assert _complete(client, inst)["helpers"][0]["xp"] == 14
+    assert _complete(client, inst)["helpers"][0]["xp"] == 12
     count = lambda table: tmp_db.execute(
         f"SELECT count(*) FROM {table} WHERE person_id = 'person.b'").fetchone()[0]
     assert (count("person_powerups"), count("pending_celebrations")) == (1, 1)
@@ -209,3 +264,56 @@ def test_reads_lists_saved_by_0_20_0(client, tmp_db):
     assert _done(client, inst) == {"Laundry": False, "Dishes": True}
     assert client.get("/api/assignments/today", params={"person": "person.b"}).status_code == 200
     assert _complete(client, inst)["helpers"] == []
+
+
+def test_renaming_a_task_keeps_its_tick_and_the_helpers_share(client):
+    chore = _shared_chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": [
+        "Laundry", {"name": "Wash dishes", "person": "person.b"}, "Table",
+    ]})
+    assert _done(client, inst) == {"Laundry": False, "Wash dishes": True, "Table": False}
+    result = _complete(client, inst)
+    assert result["helpers"] == [{"person_id": "person.b", "name": "B", "xp": 6}]
+    assert result["xp_awarded"] == 14
+
+
+def test_capitals_follow_even_when_the_list_changes_length(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    _tick(client, inst, "Laundry")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["dishes", "Table", "Floor"]})
+    assert _done(client, inst) == {"dishes": True, "Table": False, "Floor": False}
+
+
+def test_a_replaced_task_in_a_longer_list_loses_its_tick(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes")
+    _tick(client, inst, "Table")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Laundry", "Floor", "Table", "Bins"]})
+    assert _done(client, inst) == {"Laundry": False, "Floor": False, "Table": True, "Bins": False}
+
+
+def test_reordering_and_renaming_together(client):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Laundry")
+    _tick(client, inst, "Table")
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Table", "Dishes", "Do laundry"]})
+    # Table kept its name; Laundry's place now holds Table, so it is not a rename.
+    assert _done(client, inst) == {"Table": True, "Dishes": False, "Do laundry": False}
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Table", "Wash dishes", "Do laundry"]})
+    assert _done(client, inst) == {"Table": True, "Wash dishes": False, "Do laundry": False}
+
+
+def test_a_finished_occurrence_keeps_its_old_ticks(client, tmp_db):
+    chore = _chore(client)
+    inst = _schedule(client, chore["id"])
+    _tick(client, inst, "Dishes")
+    _complete(client, inst)
+    client.put(f"/api/chores/{chore['id']}", json={"subtasks": ["Laundry", "Wash dishes", "Table"]})
+    stored = tmp_db.execute("SELECT subtasks_done FROM chore_instances WHERE id = ?", (inst,)).fetchone()[0]
+    assert "Dishes" in stored and "Wash dishes" not in stored
