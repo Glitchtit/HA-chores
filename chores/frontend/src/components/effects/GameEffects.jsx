@@ -3,13 +3,14 @@
  *
  * `triggerEffects(result, { icon, from })` after completing one: the chore's sprite flies from
  * the button into the cabin (or at the boss, or to the Today tab when no scene is on screen),
- * the XP floats up, and a level, badge or power-up gets a screen of its own. Several at once share one.
+ * the XP floats up, and a beaten boss, level, badge or power-up gets a screen of its own. Several at once share one.
  */
 import { createContext, useContext, useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { getPendingCelebrations, ackPendingCelebrations } from '../../api';
-import { seasonOf } from '../../utils/art';
-import { summaryRows, usesText } from '../../utils/moments';
+import { bossArt } from '../../utils/art';
+import { spoilsText, summaryRows, usesText } from '../../utils/moments';
 import Art, { artUrl } from '../Art';
+import { rewardUrl } from '../BossPanel';
 import ClassPickerModal from '../ClassPickerModal';
 
 const GameEffectsContext = createContext(null);
@@ -130,10 +131,30 @@ function ModalFor({ item, onDone }) {
     case 'boss':
       return (
         <Moment label={`${item.boss.name} is beaten`} stars onDone={onDone}>
-          <img src={artUrl(`boss-${seasonOf(item.boss.start_date)}`)} alt="" width="280" height="280"
-               className="mx-auto rotate-[100deg]" />
+          <img src={artUrl(bossArt(item.boss, 'down'))} alt="" className="mx-auto h-56 max-w-full object-contain" />
           <Big>{item.boss.name} is beaten</Big>
-          <Small>The cabin is yours again.</Small>
+          {item.boss.reward && <img src={rewardUrl(item.boss.reward.id)} alt="" className="pixelated mx-auto mt-5 h-20 rounded-lg object-contain" />}
+          <Small>{spoilsText(item.boss)}</Small>
+          {item.boss.reward && <p className="mt-1 text-gray-400">You find it in the pet’s wardrobe.</p>}
+        </Moment>
+      );
+    case 'bossarrived':
+      return (
+        <Moment label={`${item.boss.name} moved in`} action="Let’s fight" onDone={onDone}>
+          <img src={artUrl(bossArt(item.boss, 'roar'))} alt="" className="boss-stomp mx-auto h-64 max-w-full object-contain" />
+          <Big>{item.boss.name} moved in</Big>
+          <Small>{item.boss.description}.</Small>
+          <p className="mt-1 text-gray-400">
+            {item.boss.hits === 1 ? 'Do its chore' : `Do its ${item.boss.hits} chores`} within a week to drive it out and win a prize for everyone.
+          </p>
+        </Moment>
+      );
+    case 'bossleft':
+      return (
+        <Moment label={`${item.boss.name} wandered off`} onDone={onDone}>
+          <img src={artUrl(bossArt(item.boss))} alt="" className="mx-auto h-56 max-w-full object-contain" />
+          <Big>{item.boss.name} wandered off</Big>
+          <Small>Nobody drove it out, so there is no prize. If its chores stay undone, it may be back.</Small>
         </Moment>
       );
     case 'monthend':
@@ -145,9 +166,11 @@ function ModalFor({ item, onDone }) {
   }
 }
 
-/* Level first, then badges, then the power-up. */
+/* The boss first, then the level, badges and the power-up. */
 function momentsOf(result, personId) {
+  const boss = [['boss', 'boss_defeated'], ['bossarrived', 'boss_arrived'], ['bossleft', 'boss_left']];
   return [
+    ...boss.filter(([, key]) => result[key]).map(([type, key]) => ({ type, boss: result[key] })),
     ...(result.leveled_up ? [{ type: 'levelup', oldLevel: result.old_level, newLevel: result.new_level }] : []),
     ...(result.new_badges || []).map(b => ({ ...b, type: 'badge' })),
     ...(result.powerup_earned ? [{ ...result.powerup_earned, type: 'powerup' }] : []),
@@ -210,18 +233,17 @@ export function GameEffectsProvider({ children }) {
       detail: { person_id: result.instance?.completed_by ?? null },
     })), 450);
     const moments = momentsOf(result, result.instance?.completed_by ?? null);
-    if (moments.length) setTimeout(() => setQueue(prev => [...prev, ...moments]), 1300);
+    // A boss on screen gets the time to go down first
+    const wait = result.boss_defeated && document.querySelector('[data-boss]') ? 2900 : 1300;
+    if (moments.length) setTimeout(() => setQueue(prev => [...prev, ...moments]), wait);
   }, [fly, show]);
 
   const triggerMonthEnd = useCallback((data) => {
     setQueue(prev => [...prev, { ...data, type: 'monthend', key: ++nextId }]);
   }, []);
-  const triggerBossDefeat = useCallback((boss) => {
-    setQueue(prev => [...prev, { type: 'boss', boss, key: ++nextId }]);
-  }, []);
 
   return (
-    <GameEffectsContext.Provider value={{ triggerEffects, triggerMonthEnd, triggerBossDefeat, fly }}>
+    <GameEffectsContext.Provider value={{ triggerEffects, triggerMonthEnd, fly }}>
       {children}
       <div aria-hidden className="pointer-events-none">
         {sprites.map(s => (s.xp ? (

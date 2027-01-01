@@ -32,6 +32,7 @@ const NOTIF_DEFAULTS = {
   notif_badge:    { enabled: true },
   notif_levelup:  { enabled: true },
   notif_pet:      { enabled: true },
+  notif_boss:     { enabled: true },
   notif_reminder: { enabled: true, when: 'day_of', hour: 8 },
   notif_streak:   { enabled: true, hour: 18 },
   notif_weekly:   { enabled: true, weekday: 0, hour: 9 },
@@ -287,6 +288,7 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
               <SwitchRow art="medal" label="New badge" {...notif('notif_badge')} />
               <SwitchRow art="coin" label="New level" {...notif('notif_levelup')} />
               <SwitchRow art="axo" label="Your pet" note="When it has something to say, at most once a day" {...notif('notif_pet')} />
+              <SwitchRow art="monster" label="A boss moves in" note="When chores have been left too long" {...notif('notif_boss')} />
               <SwitchRow art="bell" label="Chore reminder" {...notif('notif_reminder')}>
                 <Pick label="Which day" value={notifCfg.notif_reminder.when} onChange={set('notif_reminder', 'when')}
                       options={[{ value: 'day_of', label: 'The same day' }, { value: 'day_before', label: 'The day before' }]} />

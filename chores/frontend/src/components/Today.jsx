@@ -74,6 +74,7 @@ function History({ activePerson, refresh, onUndone, addToast }) {
     if (!yes) return;
     try {
       await api.undoInstance(ci.id);
+      window.dispatchEvent(new Event('chores-changed')); // the boss gets its health back
       addToast(`${ci.chore_name} is open again`);
       onUndone();
     } catch (e) {
@@ -210,7 +211,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
     );
   }
 
-  const { chores, stats, all, powerups, upcoming, doneToday } = data;
+  const { chores, stats, all, powerups, doneToday } = data;
   const now = new Date().getHours() >= 17 ? 'Tonight' : 'Today';
   const mine = (ci) => !ci.assigned_to || ci.assigned_to === activePerson;
   const reward = (xp, difficulty) => Math.round((xp ?? 0) * (pickPowerup(powerups, difficulty)?.multiplier ?? 1));
@@ -245,7 +246,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
           <div className="flex gap-4 pb-2 pl-[50px]">
             {free && !claimFirst && <button type="button" className="btn-plain" onClick={claim}>Claim it</button>}
             <button type="button" className="btn-plain !text-gray-400"
-                    onClick={() => act(ci.id, () => api.skipInstance(ci.id), `${ci.chore_name} is skipped`, 'Could not skip it')}>Skip this time</button>
+                    onClick={() => act(ci.id, () => api.skipInstance(ci.id).then(() => window.dispatchEvent(new Event('chores-changed'))), `${ci.chore_name} is skipped`, 'Could not skip it')}>Skip this time</button>
           </div>
         )}
       </Row>
@@ -254,9 +255,10 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
 
   // The boss first: its chores, on the list already or not
   const targets = (boss?.objectives || []).filter(o => o.progress < o.target_count);
-  const hitNote = (o) => `${o.progress} of ${o.target_count} hits`;
+  const hitNote = (o) => (o.target_count > 1 ? `${o.progress} of ${o.target_count} hits` : '');
   const targetIds = new Set(targets.map(o => o.chore_id));
   const rest = chores.filter(ci => !targetIds.has(ci.chore_id));
+  const upcoming = data.upcoming.filter(ci => !targetIds.has(ci.chore_id));
   const own = rest.filter(mine);
   const left = chores.filter(mine).length;
 
@@ -277,16 +279,21 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
           {targets.length > 0 && (
             <>
               <h1 className="text-[27px] font-extrabold leading-tight">These hurt {boss.name}</h1>
+              {boss.description && <p className="mt-1 text-gray-300">It moved in because {boss.description}.</p>}
               <ul className="mb-7 mt-1">
                 {targets.map(o => {
                   const open = chores.filter(ci => ci.chore_id === o.chore_id);
                   if (open.length) return open.map(ci => row(ci, hitNote(o)));
                   const chore = byName(o.chore_id);
                   const key = `boss-${o.chore_id}`;
+                  const note = [hitNote(o), o.assigned_to && `${firstName(nameOf(persons, o.assigned_to))}’s chore`,
+                    o.due_date && dueText(o.due_date, undefined, now)[o.assigned_to ? 'toLowerCase' : 'toString']()].filter(Boolean).join(', ');
                   return chore && (
-                    <Row key={key} icon={chore.icon} title={chore.name} note={hitNote(o)}
+                    <Row key={key} icon={chore.icon} title={chore.name} note={note} late={o.status === 'overdue'}
                          action={<button type="button" className="btn-main min-w-[96px] shrink-0"
-                                         onClick={e => finish(key, chore.icon, e.currentTarget, () => api.doNow(chore.id, activePerson))}>
+                                         onClick={e => finish(key, chore.icon, e.currentTarget, () => (o.instance_id
+                                           ? api.completeInstance(o.instance_id, activePerson, '', false, true)
+                                           : api.doNow(chore.id, activePerson)))}>
                            Done +{reward(chore.xp_reward, chore.difficulty)}</button>} />
                   );
                 })}

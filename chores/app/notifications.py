@@ -81,6 +81,17 @@ async def notify_badge_earned(person_entity_id: str, badge_name: str, badge_icon
     )
 
 
+async def notify_boss(person_entity_id: str, boss: dict) -> None:
+    cfg = get_notif_config("notif_boss", {"enabled": True}, person_entity_id)
+    if not cfg.get("enabled"):
+        return
+    await send_notification(
+        person_entity_id,
+        title=f"👹 {boss['name']} moved in",
+        message=f"{boss['description']}. Do its chores to drive it out.",
+    )
+
+
 async def notify_streak_warning(person_entity_id: str, streak_days: int) -> None:
     cfg = get_notif_config("notif_streak", {"enabled": True, "hour": 18}, person_entity_id)
     if not cfg.get("enabled"):

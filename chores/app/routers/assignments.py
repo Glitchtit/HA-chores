@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
 from models import SubtaskTick, read_subtasks, read_ticks, ChoreInstance, InstanceCreate, InstanceComplete, InstanceClaim, InstanceUndo, CompleteResult, BadgeResult, PowerUp
 from database import get_connection
 from gamification import calculate_xp, update_streak, add_xp, check_and_award_badges, award_levelup_powerup, apply_powerup_to_xp
@@ -59,8 +59,9 @@ async def list_instances(
         query += f" AND ci.status IN ({placeholders})"
         params.extend(statuses)
     if person:
-        query += _FOR_PERSON
-        params += [person, person]
+        # also what they did of somebody else's: it is in their history, with Undo
+        query += _FOR_PERSON.replace("AND (", "AND (ci.completed_by = ? OR ", 1)
+        params += [person, person, person]
     if due_date:
         query += " AND ci.due_date = ?"
         params.append(due_date)
@@ -220,6 +221,7 @@ def apply_completion(
     suppress_followup: bool = False,
     remove_on_undo: bool = False,
     shown_in_app: bool = False,
+    seen_by: str | None = None,
 ) -> dict:
     """Shared completion logic. Returns the same dict shape as CompleteResult."""
     row = instance_row
@@ -338,7 +340,8 @@ def apply_completion(
     # Seasonal boss objective progress (v0.5.0)
     try:
         import bosses as _bosses
-        boss_defeated = _bosses.bump_on_completion(conn, row["chore_id"])
+        boss_defeated = _bosses.bump_on_completion(
+            conn, row["chore_id"], seen_by=seen_by)
     except Exception as e:
         logger.warning("Boss bump failed: %s", e)
         boss_defeated = None
@@ -448,6 +451,7 @@ def apply_completion(
         "powerup_consumed": PowerUp(**consumed_powerup) if consumed_powerup else None,
         "powerup_earned": PowerUp(**earned_powerup) if earned_powerup else None,
         "followup_triggered": followup_name is not None,
+        "boss_defeated": boss_defeated,
         "followup_name": followup_name,
         "pet_happiness": new_happiness,
         "pet_delta": pet_delta,
@@ -458,7 +462,7 @@ def apply_completion(
 
 
 @router.post("/{instance_id}/complete", response_model=CompleteResult)
-async def complete_instance(instance_id: int, body: InstanceComplete, bg: BackgroundTasks):
+async def complete_instance(instance_id: int, body: InstanceComplete, bg: BackgroundTasks, request: Request):
     """Mark a chore instance as completed, awarding XP and checking badges."""
     conn = get_connection()
     row = conn.execute(
@@ -470,9 +474,15 @@ async def complete_instance(instance_id: int, body: InstanceComplete, bg: Backgr
     ).fetchone()
     if not row:
         raise HTTPException(404, "Instance not found")
+    # Who is looking, which on a shared screen is not who did it
+    user = request.headers.get("X-Remote-User-Id", "")
+    viewer = conn.execute(
+        "SELECT entity_id FROM persons WHERE ha_user_id = ?", (user,)
+    ).fetchone() if user and body.shown_in_app else None
     return apply_completion(
         conn, row, body.completed_by, body.notes, bg=bg,
         remove_on_undo=body.remove_on_undo, shown_in_app=body.shown_in_app,
+        seen_by=viewer["entity_id"] if viewer else None,
     )
 
 

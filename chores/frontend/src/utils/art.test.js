@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { artFor, CHORE_ICONS, seasonOf } from './art.js';
+import { artFor, CHORE_ICONS, bossArt } from './art.js';
 
 test('an emoji finds its sprite with and without the variation selector', () => {
   assert.equal(artFor('🍽️'), 'dishes');
@@ -27,7 +27,12 @@ test('every icon the chore form offers is drawn, once', () => {
   assert.equal(new Set(CHORE_ICONS.map(([, name]) => name)).size, CHORE_ICONS.length);
 });
 
-test('the boss follows the season it starts in', () => {
-  assert.deepEqual(['2027-01-05', '2027-03-01', '2027-08-31', '2027-11-30', '2027-12-01'].map(seasonOf),
-    ['winter', 'spring', 'summer', 'autumn', 'winter']);
+test('every type of chore has its boss, in every pose', () => {
+  for (const category of ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'upkeep', 'other']) {
+    for (const pose of [undefined, 'hurt', 'roar', 'down']) {
+      const name = bossArt({ category }, pose);
+      assert.ok(name.includes(category) && existsSync(new URL(`../assets/art/${name}.webp`, import.meta.url)), name);
+    }
+  }
+  assert.equal(bossArt({ category: null }), 'boss-other');
 });

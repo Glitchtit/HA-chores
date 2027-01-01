@@ -43,6 +43,8 @@ export const CHORE_ICONS = [
   '💻', '📟', '🤖', '💖',
 ].map(emoji => [emoji, artFor(emoji)]);
 
-/** Northern-hemisphere season of an ISO date: picks which boss turns up. */
-export const seasonOf = (isoDate) =>
-  ['winter', 'spring', 'summer', 'autumn'][Math.floor((Number(isoDate.slice(5, 7)) % 12) / 3)];
+const BOSSES = ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'upkeep', 'other'];
+
+/** The sprite of a boss, by the chore type it grew out of; `pose` is 'hurt', 'roar', 'down' or none. */
+export const bossArt = (boss, pose) =>
+  `boss-${BOSSES.includes(boss.category) ? boss.category : 'other'}${pose ? `-${pose}` : ''}`;

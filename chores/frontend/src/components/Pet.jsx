@@ -125,6 +125,11 @@ import hatBeret       from '../assets/pets/cosmetics/hats/hat_beret.png';
 import hatGraduate    from '../assets/pets/cosmetics/hats/hat_graduate.png';
 import hatHalo        from '../assets/pets/cosmetics/hats/hat_halo.png';
 import hatLaurel      from '../assets/pets/cosmetics/hats/hat_laurel.png';
+import hatTeacup      from '../assets/pets/cosmetics/hats/hat_teacup.png';
+import hatBasket      from '../assets/pets/cosmetics/hats/hat_basket.png';
+import hatLid         from '../assets/pets/cosmetics/hats/hat_lid.png';
+import hatSaucepan    from '../assets/pets/cosmetics/hats/hat_saucepan.png';
+import hatHardhat     from '../assets/pets/cosmetics/hats/hat_hardhat.png';
 import particleSparkle  from '../assets/pets/cosmetics/particles/particle_sparkle.webp';
 import particleHearts   from '../assets/pets/cosmetics/particles/particle_hearts.webp';
 import particleFire     from '../assets/pets/cosmetics/particles/particle_fire.webp';
@@ -277,6 +282,10 @@ const STAGE_SPRITES = {
   },
 };
 
+// In a boss fight: 'guard' is ready to go, 'strike' hits. Eggs don't fight.
+const FIGHT_SPRITES = import.meta.glob('../assets/pets/*/stages/*/{guard,strike}.webp', { eager: true, query: '?url', import: 'default' });
+export const fightSprite = (design, stage, state) => FIGHT_SPRITES[`../assets/pets/${design}/stages/${stage}/${state}.webp`];
+
 // Cosmetic id → image asset. Items without an asset fall back to their emoji
 // icon, so adding a catalog entry doesn't require an image to be present.
 const COSMETIC_IMG = {
@@ -300,6 +309,11 @@ const COSMETIC_IMG = {
   hat_graduate:      hatGraduate,
   hat_halo:          hatHalo,
   hat_laurel:        hatLaurel,
+  hat_teacup:        hatTeacup,
+  hat_basket:        hatBasket,
+  hat_lid:           hatLid,
+  hat_saucepan:      hatSaucepan,
+  hat_hardhat:       hatHardhat,
   particle_sparkle:  particleSparkle,
   particle_hearts:   particleHearts,
   particle_fire:     particleFire,
@@ -367,6 +381,7 @@ function SpriteFrame({ design, state, stage, className = '', style = {} }) {
   // base SPRITES map (which only has the adult-form happy/sad/petted).
   const stageSrc = stage && STAGE_SPRITES[design]?.[stage]?.[state];
   const src = stageSrc
+    || fightSprite(design, stage, state)
     || SPRITES[design]?.[state]
     || SPRITES.orange_black.idle;
   return (

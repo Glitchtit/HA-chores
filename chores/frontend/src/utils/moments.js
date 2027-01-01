@@ -1,6 +1,10 @@
-import { seasonOf } from './art.js';
+import { bossArt } from './art.js';
 
-const ORDER = ['boss', 'monthend', 'levelup', 'badge', 'powerup'];
+const ORDER = ['boss', 'bossarrived', 'bossleft', 'monthend', 'levelup', 'badge', 'powerup'];
+
+/* What a beaten boss paid: coins always, its item only the first time. */
+export const spoilsText = ({ coins, reward }) =>
+  `${coins} coins for everyone${reward ? `, and a new ${reward.slot} for your pet: ${reward.name}` : ''}.`;
 
 export const usesText = (p) => `Good for ${p.uses_remaining === 1 ? 'one use' : `${p.uses_remaining} uses`}, for 7 days.`;
 
@@ -12,7 +16,9 @@ export function summaryRows(items) {
     .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
     .map((i) => {
       switch (i.type) {
-        case 'boss': return { key: i.key, art: `boss-${seasonOf(i.boss.start_date)}`, title: `${i.boss.name} is beaten`, note: 'The cabin is yours again.' };
+        case 'boss': return { key: i.key, art: bossArt(i.boss, 'down'), title: `${i.boss.name} is beaten`, note: spoilsText(i.boss) };
+        case 'bossarrived': return { key: i.key, art: bossArt(i.boss, 'roar'), title: `${i.boss.name} moved in`, note: `${i.boss.description}. Do its chores within a week to drive it out.` };
+        case 'bossleft': return { key: i.key, art: bossArt(i.boss), title: `${i.boss.name} wandered off`, note: 'Nobody drove it out, so there is no prize.' };
         case 'monthend': return { key: i.key, art: 'trophy', title: `${i.entries[0]?.name} won ${i.month_name}`, note: i.entries.map(e => `${e.name} ${e.xp_month} XP`).join(', ') };
         case 'levelup': return {
           key: i.key, art: 'coin', title: `Level ${Math.max(...levels.map(l => l.newLevel))}`,

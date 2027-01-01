@@ -29,14 +29,16 @@ Picked: A, and in boss weeks C's boss fight takes over the cabin.
   Ember `#ff8b3d` for the one main action, candle `#ffd27a` for selection, ice `#8fd6fb` for other people.
 - Type: Gabarito, self-hosted. Sentence case, no tracked capitals.
 - Art: pixel sprites in `src/assets/art/`, looked up by the emoji the database already stores
-  (`utils/art.js`). An emoji without a sprite is shown as it is. No schema, API or integration change.
+  (`utils/art.js`). An emoji without a sprite is shown as it is. No schema, API or integration change for it.
 - The cabin on Today is the same living scene as on Pets.
-- Boss art follows the season of the boss's start date.
+- Bosses (`app/bosses.py`) grow out of neglect: one chore 7 days late, or three chores 3 days late. The type of
+  the most overdue chore picks the boss and its reward; the late chores are its health. It stays 7 days, then two
+  quiet weeks. On the live history of July to December 2026 that is eight bosses.
 - Native `confirm()` boxes become in-app dialogs.
 
 ## Not in scope
 
-Backend, the HA integration, pet behaviour, a light theme, the sibling add-ons.
+The backend (except bosses), the HA integration, pet behaviour, a light theme, the sibling add-ons.
 
 ## Changed after the first try (2027-01-01)
 

@@ -21,6 +21,11 @@ import hatBeret       from '../assets/pets/cosmetics/hats/hat_beret.png';
 import hatGraduate    from '../assets/pets/cosmetics/hats/hat_graduate.png';
 import hatHalo        from '../assets/pets/cosmetics/hats/hat_halo.png';
 import hatLaurel      from '../assets/pets/cosmetics/hats/hat_laurel.png';
+import hatTeacup      from '../assets/pets/cosmetics/hats/hat_teacup.png';
+import hatBasket      from '../assets/pets/cosmetics/hats/hat_basket.png';
+import hatLid         from '../assets/pets/cosmetics/hats/hat_lid.png';
+import hatSaucepan    from '../assets/pets/cosmetics/hats/hat_saucepan.png';
+import hatHardhat     from '../assets/pets/cosmetics/hats/hat_hardhat.png';
 import particleSparkle   from '../assets/pets/cosmetics/particles/particle_sparkle.webp';
 import particleHearts    from '../assets/pets/cosmetics/particles/particle_hearts.webp';
 import particleFire      from '../assets/pets/cosmetics/particles/particle_fire.webp';
@@ -62,6 +67,11 @@ const COSMETIC_IMG = {
   hat_graduate:       hatGraduate,
   hat_halo:           hatHalo,
   hat_laurel:         hatLaurel,
+  hat_teacup:         hatTeacup,
+  hat_basket:         hatBasket,
+  hat_lid:            hatLid,
+  hat_saucepan:       hatSaucepan,
+  hat_hardhat:        hatHardhat,
   particle_sparkle:   particleSparkle,
   particle_hearts:    particleHearts,
   particle_fire:      particleFire,
@@ -104,7 +114,7 @@ function ItemCard({ item, onPurchase, onEquip, onUnequip, tokens, busy }) {
   let cta;
   if (item.equipped) cta = button('Take off', () => onUnequip(item.slot), { look: 'btn-quiet' });
   else if (item.owned) cta = button('Wear', () => onEquip(item.id));
-  else if (bossLocked) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">Beat the boss to get it</p>;
+  else if (bossLocked) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">Beat its boss to get it</p>;
   else if (lockedByLevel) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">From level {item.unlock_value}</p>;
   else if (item.cost_tokens > 0) {
     cta = button(<><Art name="coin" size={22} />{item.cost_tokens}</>, () => onPurchase(item.id), { off: cantAfford });
