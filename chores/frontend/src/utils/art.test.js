@@ -10,8 +10,9 @@ test('an emoji finds its sprite with and without the variation selector', () => 
   assert.equal(artFor('🔥'), 'flame');
 });
 
-test('of several emoji, the last one with a sprite counts', () => {
-  assert.deepEqual(['🧦🧺', '🧴👕', '🧽🥣', '🧑‍🔧'].map(artFor), ['laundry', 'laundry', 'dishes', 'wrench']);
+test('a pair has its own sprite; of other combinations the last one with a sprite counts', () => {
+  assert.deepEqual(['🧦🧺', '🍽️⬆️', '🛏️🧺', '🧽🧺', '🧺🦖', '🧑‍🔧', '🧺🧦', '🍽️ 🫧'].map(artFor),
+    ['socks', 'dishwasher-full', 'bedsheets', 'laundry', 'laundry', 'wrench', 'socks', 'dishwasher']);
 });
 
 test('an unknown or missing emoji has none', () => {
