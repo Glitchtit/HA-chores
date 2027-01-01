@@ -1,3 +1,7 @@
+## 0.23.5
+
+- Pets: a new place, the top of the bookcase where the bubble jar stands. Pets climb up to sit by the jar, and they can sing now, so they can make hobbies of climbing up there and singing. Call a pet to the bookcase and it climbs up too (a pet's wish)
+
 ## 0.23.4
 
 - Chores set to every other Friday stay fortnightly over the new year. 2026 had 53 weeks, so odd-week chores were due on 1 and 8 January and even-week ones waited three weeks. The wrong 8 January chore made ahead of time is removed, unless someone already ticked a task on it. The choices are now called "Every other Friday (A)" and "(B)"
