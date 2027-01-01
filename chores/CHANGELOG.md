@@ -4,6 +4,8 @@
 - 10 new effects: confetti, feathers, lucky clovers, butterflies, sweet treats, little fish, fireflies, friendly ghosts, tiny planets and a coin shower
 - 9 new rooms: a lakeside sauna, a tea house, a gingerbread house, a haunted manor, a desert palace, a pirate ship, a city loft, a wizard tower and an underwater dome
 - The shop and the wardrobe have tabs for hats, rooms, effects and plates
+- Hats sit around the head: you no longer see the inside of the cup, the saucepan, the helmets and others
+- You wear a hat, but use a room, an effect or a plate
 
 ## 0.22.1
 

@@ -21,9 +21,10 @@ function ItemCard({ item, onPurchase, onEquip, onUnequip, tokens, busy }) {
   const button = (label, onClick, { look = 'btn-main', off = false } = {}) => (
     <button type="button" className={`${look} mt-2 w-full px-2`} onClick={onClick} disabled={busy || off}>{label}</button>
   );
+  const [use, stop] = item.slot === 'hat' ? ['Wear', 'Take off'] : ['Use', 'Stop using'];
   let cta;
-  if (item.equipped) cta = button('Take off', () => onUnequip(item.slot), { look: 'btn-quiet' });
-  else if (item.owned) cta = button('Wear', () => onEquip(item.id));
+  if (item.equipped) cta = button(stop, () => onUnequip(item.slot), { look: 'btn-quiet' });
+  else if (item.owned) cta = button(use, () => onEquip(item.id));
   else if (bossLocked) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">Beat its boss to get it</p>;
   else if (lockedByLevel) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">From level {item.unlock_value}</p>;
   else if (item.cost_tokens > 0) {
@@ -84,7 +85,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       await reload();
       onChange?.();
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Could not put it on');
+      setError(e?.response?.data?.detail || 'Could not change it');
     } finally {
       setBusy(false);
     }
@@ -98,7 +99,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       await reload();
       onChange?.();
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Could not take it off');
+      setError(e?.response?.data?.detail || 'Could not change it');
     } finally {
       setBusy(false);
     }
