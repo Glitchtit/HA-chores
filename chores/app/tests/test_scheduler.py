@@ -51,6 +51,28 @@ class TestShouldScheduleOn:
     def test_none_returns_false(self):
         assert should_schedule_on("", date(2025, 1, 1)) is False
 
+    @pytest.mark.parametrize("parity", ["odd", "even"])
+    def test_biweekly_stays_fortnightly_over_new_year(self, parity):
+        # 2026 has 53 ISO weeks: week 53 and week 1 are both odd.
+        start = date(2026, 11, 1)
+        days = [start + timedelta(days=i) for i in range((date(2027, 3, 1) - start).days)]
+        due = [d for d in days if should_schedule_on(f"biweekly:{parity}", d)]
+        assert all(d.weekday() == 4 for d in due)
+        assert {(b - a).days for a, b in zip(due, due[1:])} == {14}
+        # Existing chores keep their Fridays up to the year end.
+        assert should_schedule_on(f"biweekly:{parity}", date(2026, 12, 18)) is (parity == "odd")
+        assert should_schedule_on(f"biweekly:{parity}", date(2026, 12, 25)) is (parity == "even")
+        assert should_schedule_on(f"biweekly:{parity}", date(2027, 1, 1)) is (parity == "odd")
+        assert should_schedule_on(f"biweekly:{parity}", date(2027, 1, 8)) is (parity == "even")
+
+    def test_biweekly_matches_iso_parity_before_2027(self):
+        d = date(2024, 1, 5)  # first Friday of ISO 2024
+        while d <= date(2026, 12, 31):
+            iso_odd = d.isocalendar()[1] % 2 == 1
+            assert should_schedule_on("biweekly:odd", d) is iso_odd
+            assert should_schedule_on("biweekly:even", d) is not iso_odd
+            d += timedelta(days=7)
+
     def test_every_with_anchor_respects_interval(self):
         anchor = date(2026, 1, 1)
         assert should_schedule_on("every:2", anchor, anchor) is True
@@ -207,6 +229,55 @@ class TestGenerateInstances:
         ).fetchall()
         assignees = [r["assigned_to"] for r in rows]
         assert assignees == ["person.alice", "person.bob", "person.alice", "person.bob"]
+
+    def test_biweekly_drops_instances_made_ahead_on_wrong_friday(self, tmp_db, monkeypatch):
+        """0.21.3 put odd chores on Fri 8 Jan 2027 and even ones on 15 Jan (ISO weeks 1, 2)."""
+        import scheduler
+
+        class FakeDate(date):
+            @classmethod
+            def today(cls):
+                return cls(2027, 1, 5)
+
+        monkeypatch.setattr(scheduler, "date", FakeDate)
+        tmp_db.execute(
+            """INSERT INTO chores (id, name, recurrence, active, assignment_mode, rotation_order)
+               VALUES (1, 'Odd', 'biweekly:odd', 1, 'rotation', '["person.a", "person.b"]')"""
+        )
+        tmp_db.execute("INSERT INTO chores (id, name, recurrence, active) VALUES (2, 'Even', 'biweekly:even', 1)")
+        tmp_db.executemany(
+            "INSERT INTO chore_instances (chore_id, due_date, assigned_to, status) VALUES (?, ?, ?, ?)",
+            [
+                (1, "2027-01-01", "person.a", "completed"),
+                (1, "2027-01-08", "person.b", "pending"),   # stale
+                (2, "2026-12-25", None, "completed"),
+                (2, "2027-01-15", None, "pending"),         # stale
+            ],
+        )
+        # A stale one somebody already ticked a task on stays.
+        tmp_db.execute(
+            "INSERT INTO chores (id, name, recurrence, active, subtasks) "
+            "VALUES (3, 'Ticked', 'biweekly:odd', 1, '[\"a\", \"b\"]')"
+        )
+        tmp_db.execute(
+            "INSERT INTO chore_instances (chore_id, due_date, status, subtasks_done) "
+            "VALUES (3, '2027-01-08', 'pending', '{\"a\": \"person.a\"}')"
+        )
+        tmp_db.commit()
+
+        scheduler.generate_instances(days_ahead=11)
+
+        rows = tmp_db.execute(
+            "SELECT chore_id, due_date, assigned_to, status FROM chore_instances ORDER BY chore_id, due_date"
+        ).fetchall()
+        assert [tuple(r) for r in rows] == [
+            (1, "2027-01-01", "person.a", "completed"),
+            (1, "2027-01-15", "person.b", "pending"),
+            (2, "2026-12-25", None, "completed"),
+            (2, "2027-01-08", None, "pending"),
+            (3, "2027-01-08", None, "pending"),
+            (3, "2027-01-15", None, "pending"),
+        ]
 
     @pytest.mark.parametrize("recurrence,people", [("daily", 4), ("weekly:mon,wed,fri", 3)])
     def test_rotation_round_robin_over_weeks(self, tmp_db, monkeypatch, recurrence, people):

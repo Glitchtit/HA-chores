@@ -6,8 +6,8 @@ export const RECURRENCE_OPTIONS = [
   { value: 'weekly:tue,thu,sat', label: '3x/week (T/T/S)' },
   { value: 'weekly:sat', label: 'Weekly (Sat)' },
   { value: 'weekly:sun', label: 'Weekly (Sun)' },
-  { value: 'biweekly:even', label: 'Every even week (Friday)' },
-  { value: 'biweekly:odd', label: 'Every odd week (Friday)' },
+  { value: 'biweekly:even', label: 'Every other Friday (B)' },
+  { value: 'biweekly:odd', label: 'Every other Friday (A)' },
   { value: 'monthly:1', label: 'Monthly (1st)' },
   { value: 'every:61', label: 'Every 2 months' },
 ];
