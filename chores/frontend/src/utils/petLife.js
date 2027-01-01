@@ -89,12 +89,21 @@ export const MESS_SPOTS = [
 ];
 
 // The unlockable rooms: what the window shows, and the light on the floor
-const THEMES = {
+export const THEMES = {
   bg_meadow: { outside: '🌼', light: '☀️' },
   bg_beach:  { outside: '🌊', light: '☀️' },
   bg_forest: { outside: '🍃', light: '☀️' },
   bg_space:  { outside: '🪐', light: '✨' },
   bg_aurora: { outside: '🌌', light: '✨' },
+  bg_sauna:  { outside: '🦢', light: '☀️' },
+  bg_teahouse:    { outside: '🌸', light: '☀️' },
+  bg_gingerbread: { outside: '🍭', light: '☀️' },
+  bg_haunted:     { outside: '🦇', light: '🌙' },
+  bg_desert:      { outside: '🌴', light: '☀️' },
+  bg_ship:        { outside: '🏝️', light: '🌅' },
+  bg_city:        { outside: '🌃', light: '✨' },
+  bg_wizard:      { outside: '🌙', light: '✨' },
+  bg_underwater:  { outside: '🐠', light: '✨' },
 };
 
 /* Things in the room a pet can go to, and what it does there. The cabin, in

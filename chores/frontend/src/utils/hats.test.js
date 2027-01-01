@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { HATS, HEADS, hatBox } from './hats.js';
 
 const centre = (box, hatId) => parseFloat(box.left) + HATS[hatId][0] * parseFloat(box.width);
@@ -24,7 +24,6 @@ test('a sad pet has no stage sprite, so the hat follows the base one', () => {
 });
 
 test('every hat with art is measured', () => {
-  const pet = readFileSync(new URL('../components/Pet.jsx', import.meta.url), 'utf8');
-  const withArt = [...pet.matchAll(/^ {2}(hat_\w+):/gm)].map(m => m[1]);
+  const withArt = readdirSync(new URL('../assets/pets/cosmetics/hats/', import.meta.url)).map(f => f.replace('.png', ''));
   assert.deepEqual(Object.keys(HATS).sort(), withArt.sort());
 });
