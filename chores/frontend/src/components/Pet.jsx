@@ -3,6 +3,7 @@ import * as api from '../api';
 import { placeBubble } from '../utils/bubble';
 import { preloadUrls } from '../utils/preload';
 import { hatBox } from '../utils/hats';
+import { COSMETIC_IMG } from '../utils/cosmetics';
 import { placePapers } from '../utils/papers';
 import {
   MESS_SPOTS, PET_SPOTS, actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
@@ -105,50 +106,6 @@ import stageBlueMythicHappy    from '../assets/pets/blue_black/stages/mythic/hap
 import stageBlueMythicPetted   from '../assets/pets/blue_black/stages/mythic/petted.png';
 import stageBlueMythicSleep from '../assets/pets/blue_black/stages/mythic/sleep.png';
 // Cosmetic overlays (v0.5.1, v0.6.1 expansion)
-import hatParty       from '../assets/pets/cosmetics/hats/hat_party.png';
-import hatCrown       from '../assets/pets/cosmetics/hats/hat_crown.png';
-import hatChef        from '../assets/pets/cosmetics/hats/hat_chef.png';
-import hatTop         from '../assets/pets/cosmetics/hats/hat_top.png';
-import hatWizard      from '../assets/pets/cosmetics/hats/hat_wizard.png';
-import hatBeanie      from '../assets/pets/cosmetics/hats/hat_beanie.png';
-import hatCowboy      from '../assets/pets/cosmetics/hats/hat_cowboy.png';
-import hatPirate      from '../assets/pets/cosmetics/hats/hat_pirate.png';
-import hatViking      from '../assets/pets/cosmetics/hats/hat_viking.png';
-import hatPropeller   from '../assets/pets/cosmetics/hats/hat_propeller.png';
-import hatCatEars     from '../assets/pets/cosmetics/hats/hat_cat_ears.png';
-import hatFoxEars     from '../assets/pets/cosmetics/hats/hat_fox_ears.png';
-import hatBunnyEars   from '../assets/pets/cosmetics/hats/hat_bunny_ears.png';
-import hatFlowerCrown from '../assets/pets/cosmetics/hats/hat_flower_crown.png';
-import hatSanta       from '../assets/pets/cosmetics/hats/hat_santa.png';
-import hatSun         from '../assets/pets/cosmetics/hats/hat_sun.png';
-import hatBeret       from '../assets/pets/cosmetics/hats/hat_beret.png';
-import hatGraduate    from '../assets/pets/cosmetics/hats/hat_graduate.png';
-import hatHalo        from '../assets/pets/cosmetics/hats/hat_halo.png';
-import hatLaurel      from '../assets/pets/cosmetics/hats/hat_laurel.png';
-import hatTeacup      from '../assets/pets/cosmetics/hats/hat_teacup.png';
-import hatBasket      from '../assets/pets/cosmetics/hats/hat_basket.png';
-import hatLid         from '../assets/pets/cosmetics/hats/hat_lid.png';
-import hatSaucepan    from '../assets/pets/cosmetics/hats/hat_saucepan.png';
-import hatHardhat     from '../assets/pets/cosmetics/hats/hat_hardhat.png';
-import particleSparkle  from '../assets/pets/cosmetics/particles/particle_sparkle.webp';
-import particleHearts   from '../assets/pets/cosmetics/particles/particle_hearts.webp';
-import particleFire     from '../assets/pets/cosmetics/particles/particle_fire.webp';
-import particleSnow     from '../assets/pets/cosmetics/particles/particle_snow.webp';
-import particleLeaves   from '../assets/pets/cosmetics/particles/particle_leaves.webp';
-import particleBlossoms from '../assets/pets/cosmetics/particles/particle_blossoms.webp';
-import particleLightning from '../assets/pets/cosmetics/particles/particle_lightning.webp';
-import particleMusic    from '../assets/pets/cosmetics/particles/particle_music.webp';
-import particleBubbles  from '../assets/pets/cosmetics/particles/particle_bubbles.webp';
-import particlePaws     from '../assets/pets/cosmetics/particles/particle_paws.webp';
-import particleRainbow  from '../assets/pets/cosmetics/particles/particle_rainbow.webp';
-import particleStars    from '../assets/pets/cosmetics/particles/particle_stars.webp';
-import bgMeadow         from '../assets/pets/cosmetics/backgrounds/bg_meadow.png';
-import bgBeach          from '../assets/pets/cosmetics/backgrounds/bg_beach.png';
-import bgSpace          from '../assets/pets/cosmetics/backgrounds/bg_space.png';
-import bgForest         from '../assets/pets/cosmetics/backgrounds/bg_forest.png';
-import bgAurora         from '../assets/pets/cosmetics/backgrounds/bg_aurora.png';
-import plateGold        from '../assets/pets/cosmetics/nameplates/plate_gold.png';
-import plateSilver      from '../assets/pets/cosmetics/nameplates/plate_silver.png';
 import messDishes      from '../assets/pets/mess/dishes.png';
 import messLaundry     from '../assets/pets/mess/laundry.png';
 import messCleaning    from '../assets/pets/mess/cleaning.png';
@@ -285,55 +242,6 @@ const STAGE_SPRITES = {
 // In a boss fight: 'guard' is ready to go, 'strike' hits. Eggs don't fight.
 const FIGHT_SPRITES = import.meta.glob('../assets/pets/*/stages/*/{guard,strike}.webp', { eager: true, query: '?url', import: 'default' });
 export const fightSprite = (design, stage, state) => FIGHT_SPRITES[`../assets/pets/${design}/stages/${stage}/${state}.webp`];
-
-// Cosmetic id → image asset. Items without an asset fall back to their emoji
-// icon, so adding a catalog entry doesn't require an image to be present.
-const COSMETIC_IMG = {
-  hat_party:         hatParty,
-  hat_crown:         hatCrown,
-  hat_chef:          hatChef,
-  hat_top:           hatTop,
-  hat_wizard:        hatWizard,
-  hat_beanie:        hatBeanie,
-  hat_cowboy:        hatCowboy,
-  hat_pirate:        hatPirate,
-  hat_viking:        hatViking,
-  hat_propeller:     hatPropeller,
-  hat_cat_ears:      hatCatEars,
-  hat_fox_ears:      hatFoxEars,
-  hat_bunny_ears:    hatBunnyEars,
-  hat_flower_crown:  hatFlowerCrown,
-  hat_santa:         hatSanta,
-  hat_sun:           hatSun,
-  hat_beret:         hatBeret,
-  hat_graduate:      hatGraduate,
-  hat_halo:          hatHalo,
-  hat_laurel:        hatLaurel,
-  hat_teacup:        hatTeacup,
-  hat_basket:        hatBasket,
-  hat_lid:           hatLid,
-  hat_saucepan:      hatSaucepan,
-  hat_hardhat:       hatHardhat,
-  particle_sparkle:  particleSparkle,
-  particle_hearts:   particleHearts,
-  particle_fire:     particleFire,
-  particle_snow:     particleSnow,
-  particle_leaves:   particleLeaves,
-  particle_blossoms: particleBlossoms,
-  particle_lightning: particleLightning,
-  particle_music:    particleMusic,
-  particle_bubbles:  particleBubbles,
-  particle_paws:     particlePaws,
-  particle_rainbow:  particleRainbow,
-  particle_stars:    particleStars,
-  bg_meadow:         bgMeadow,
-  bg_beach:          bgBeach,
-  bg_space:          bgSpace,
-  bg_forest:         bgForest,
-  bg_aurora:         bgAurora,
-  plate_gold:        plateGold,
-  plate_silver:      plateSilver,
-};
 
 /* What a pet does between its actions. `rhythm` differs per pet, so they don't
  * all breathe in step. */

@@ -1,3 +1,10 @@
+## 0.23.0
+
+- 16 new hats in the shop, among them a sauna hat, a frog beanie, headphones, dragon horns and an ice crown
+- 10 new effects: confetti, feathers, lucky clovers, butterflies, sweet treats, little fish, fireflies, friendly ghosts, tiny planets and a coin shower
+- 9 new rooms: a lakeside sauna, a tea house, a gingerbread house, a haunted manor, a desert palace, a pirate ship, a city loft, a wizard tower and an underwater dome
+- The shop and the wardrobe have tabs for hats, rooms, effects and plates
+
 ## 0.22.1
 
 - The stray white star in the corner of 29 cabin pictures is gone

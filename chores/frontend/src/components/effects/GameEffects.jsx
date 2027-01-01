@@ -10,7 +10,7 @@ import { getPendingCelebrations, ackPendingCelebrations } from '../../api';
 import { bossArt } from '../../utils/art';
 import { spoilsText, summaryRows, usesText } from '../../utils/moments';
 import Art, { artUrl } from '../Art';
-import { rewardUrl } from '../BossPanel';
+import { COSMETIC_IMG } from '../../utils/cosmetics';
 import ClassPickerModal from '../ClassPickerModal';
 
 const GameEffectsContext = createContext(null);
@@ -133,7 +133,7 @@ function ModalFor({ item, onDone }) {
         <Moment label={`${item.boss.name} is beaten`} stars onDone={onDone}>
           <img src={artUrl(bossArt(item.boss, 'down'))} alt="" className="mx-auto h-56 max-w-full object-contain" />
           <Big>{item.boss.name} is beaten</Big>
-          {item.boss.reward && <img src={rewardUrl(item.boss.reward.id)} alt="" className="pixelated mx-auto mt-5 h-20 rounded-lg object-contain" />}
+          {item.boss.reward && <img src={COSMETIC_IMG[item.boss.reward.id]} alt="" className="pixelated mx-auto mt-5 h-20 rounded-lg object-contain" />}
           <Small>{spoilsText(item.boss)}</Small>
           {item.boss.reward && <p className="mt-1 text-gray-400">You find it in the pet’s wardrobe.</p>}
         </Moment>

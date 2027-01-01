@@ -20,6 +20,7 @@ SIZE = 256
 FRAMES = 60
 DURATION_MS = 100             # 60 × 100 ms = 6 s loop
 PIECE_SCALE = 0.6
+BIGGER = {"particle_confetti": 1.3, "particle_fireflies": 1.0, "particle_clovers": 0.8, "particle_treats": 0.9, "particle_butterflies": 0.8, "particle_ghosts": 0.9, "particle_feathers": 0.75}
 SPREAD = 1.3                  # push pieces outwards, so they show around the pet
 MASK = 128                    # resolution used for telling pieces apart
 MIN_PIECE = 12                # mask pixels; smaller ones are stray specks
@@ -38,10 +39,20 @@ MOTION = {
     "particle_snow":      (0.20, 0.03, 15),
     "particle_leaves":    (0.20, 0.05, 20),
     "particle_blossoms":  (0.18, 0.04, 15),
+    "particle_fireflies": (-0.06, 0.06, 0),
+    "particle_planets":   (0, 0, 6),
+    "particle_clovers":   (0, 0, 12),
+    "particle_treats":    (0.10, 0.02, 12),
+    "particle_butterflies": (-0.08, 0.07, 10),
+    "particle_ghosts":    (-0.14, 0.05, 0),
+    "particle_fish":      (0, 0.10, 0),
+    "particle_coins":     (0.18, 0, 0),
+    "particle_confetti":  (0.22, 0.04, 25),
+    "particle_feathers":  (0.20, 0.07, 25),
 }
 
 
-def split_pieces(im: Image.Image) -> list[tuple[Image.Image, float, float]]:
+def split_pieces(im: Image.Image, scale: float = PIECE_SCALE) -> list[tuple[Image.Image, float, float]]:
     """Return (shrunken piece, centre x, centre y) for every separate shape."""
     alpha = im.getchannel("A")
     mask = alpha.resize((MASK, MASK), Image.BOX).point(lambda a: 255 * (a > 40))
@@ -60,7 +71,7 @@ def split_pieces(im: Image.Image) -> list[tuple[Image.Image, float, float]]:
         piece.putalpha(ImageChops.multiply(alpha, piece_mask.resize(im.size, Image.NEAREST)))
         left, top, right, bottom = piece.getchannel("A").getbbox()
         k = SIZE / im.width
-        size = [max(1, round(v * k * PIECE_SCALE)) for v in (right - left, bottom - top)]
+        size = [max(1, round(v * k * scale)) for v in (right - left, bottom - top)]
         pieces.append((piece.crop((left, top, right, bottom)).resize(size, Image.LANCZOS),
                        (left + right) / 2 * k, (top + bottom) / 2 * k))
     return pieces
@@ -74,7 +85,7 @@ def spread(centre: float, length: int, travel: float) -> float:
 
 def build(name: str) -> Path:
     drift, sway, tilt = MOTION[name]
-    pieces = split_pieces(Image.open(ROOT / f"{name}.png").convert("RGBA"))
+    pieces = split_pieces(Image.open(ROOT / f"{name}.png").convert("RGBA"), BIGGER.get(name, PIECE_SCALE))
     frames = []
     for n in range(FRAMES):
         frame = Image.new("RGBA", (SIZE, SIZE))

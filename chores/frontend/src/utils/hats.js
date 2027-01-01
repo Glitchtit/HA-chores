@@ -48,6 +48,22 @@ export const HATS = {
   hat_lid:          [0.5, 0.74, 0.88],
   hat_saucepan:     [0.33, 0.7, 0.58],
   hat_hardhat:      [0.5, 0.75, 0.84],
+  hat_frog:         [0.5, 0.72, 0.82],
+  hat_mushroom:     [0.5, 0.68, 0.7],
+  hat_pumpkin:      [0.5, 0.78, 0.76],
+  hat_sauna:        [0.5, 0.78, 0.76],
+  hat_sombrero:     [0.5, 0.66, 0.42],
+  hat_strawberry:   [0.5, 0.78, 0.8],
+  hat_cake:         [0.5, 0.84, 1.2],
+  hat_duck:         [0.5, 0.9, 1.4],
+  hat_headphones:   [0.5, 0.19, 0.64],
+  hat_antlers:      [0.5, 0.52, 0.54],
+  hat_dragon:       [0.5, 0.52, 0.58],
+  hat_ice:          [0.5, 0.8, 0.84],
+  hat_student:      [0.5, 0.7, 0.8],
+  hat_sailor:       [0.5, 0.74, 0.72],
+  hat_detective:    [0.5, 0.76, 0.84],
+  hat_jester:       [0.5, 0.72, 0.6],
 };
 
 /* Box for the hat image in percent of the pet sprite. The sprite falls back

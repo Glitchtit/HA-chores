@@ -9,9 +9,6 @@ import { fightSprite, PetSprite } from './Pet';
 const PIPS = 12;
 const sum = (boss, key) => boss.objectives.reduce((n, o) => n + Math.min(o[key], o.target_count), 0);
 
-const REWARDS = import.meta.glob('../assets/pets/cosmetics/{hats,backgrounds}/*.png', { eager: true, query: '?url', import: 'default' });
-/* The picture of what a boss gives: a hat or a background. */
-export const rewardUrl = (id) => REWARDS[`../assets/pets/cosmetics/${id.startsWith('hat_') ? 'hats' : 'backgrounds'}/${id}.png`];
 
 /** The boss that is here now, or null. `undefined` until we know. A beaten one stays a moment, to go down. */
 export function useBoss() {
