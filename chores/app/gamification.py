@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import math
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from database import get_connection
 
@@ -694,10 +694,14 @@ def revoke_incorrectly_awarded_badges() -> int:
            WHERE b.condition_type = 'calendar_date'"""
     ).fetchall()
     for row in calendar_badges:
-        # If earned_at date's MM-DD doesn't match the badge's condition_extra, it was wrongly awarded
+        # If earned_at date's MM-DD doesn't match the badge's condition_extra, it was wrongly awarded.
+        # earned_at is stored by SQLite CURRENT_TIMESTAMP: UTC without a tz suffix, so interpret
+        # naive values as UTC and convert to local time before comparing dates.
         try:
             earned_dt = datetime.fromisoformat(row["earned_at"])
-            earned_mmdd = earned_dt.strftime("%m-%d")
+            if earned_dt.tzinfo is None:
+                earned_dt = earned_dt.replace(tzinfo=timezone.utc)
+            earned_mmdd = earned_dt.astimezone().strftime("%m-%d")
         except Exception:
             earned_mmdd = ""
         if earned_mmdd != row["condition_extra"]:

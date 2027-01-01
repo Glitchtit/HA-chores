@@ -275,6 +275,56 @@ class TestBadges:
         ).fetchone()
         assert still is not None
 
+    def test_new_year_badge_earned_after_midnight_survives_startup(self, tmp_db, monkeypatch):
+        """A new_year_clean badge earned at 00:30 Helsinki time is stored as
+        '2026-12-31 22:30:00' (SQLite CURRENT_TIMESTAMP is UTC, no tz suffix).
+        The revoke pass must interpret it in local time, or the badge is
+        deleted at every start."""
+        import time
+        from gamification import revoke_incorrectly_awarded_badges
+
+        old_tz = os.environ.get("TZ")
+        monkeypatch.setenv("TZ", "Europe/Helsinki")
+        time.tzset()
+        try:
+            tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.test', 'Test')")
+            tmp_db.execute(
+                """INSERT INTO person_badges (person_id, badge_id, earned_at)
+                   VALUES ('person.test', 'new_year_clean', '2026-12-31 22:30:00')"""
+            )
+            tmp_db.commit()
+
+            revoked = revoke_incorrectly_awarded_badges()
+            assert revoked == 0
+            still = tmp_db.execute(
+                "SELECT 1 FROM person_badges WHERE person_id = 'person.test' AND badge_id = 'new_year_clean'"
+            ).fetchone()
+            assert still is not None
+        finally:
+            if old_tz is None:
+                monkeypatch.delenv("TZ")
+            else:
+                monkeypatch.setenv("TZ", old_tz)
+            time.tzset()
+
+    def test_calendar_badge_wrong_date_is_revoked(self, tmp_db):
+        """A calendar_date badge earned on a genuinely wrong date is still revoked."""
+        from gamification import revoke_incorrectly_awarded_badges
+
+        tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.test', 'Test')")
+        tmp_db.execute(
+            """INSERT INTO person_badges (person_id, badge_id, earned_at)
+               VALUES ('person.test', 'new_year_clean', '2026-06-01 10:00:00')"""
+        )
+        tmp_db.commit()
+
+        revoked = revoke_incorrectly_awarded_badges()
+        assert revoked == 1
+        gone = tmp_db.execute(
+            "SELECT 1 FROM person_badges WHERE person_id = 'person.test' AND badge_id = 'new_year_clean'"
+        ).fetchone()
+        assert gone is None
+
 
 class TestAddXP:
     def test_add_xp_updates_level(self, tmp_db):
