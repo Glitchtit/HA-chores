@@ -50,6 +50,9 @@ python -m pytest -q
 - Frontend reads `meta[name="ingress-path"]` for API base URL
 - s6-overlay `longrun` services with `with-contenv bashio` shebang
 - Dark theme, Tailwind CSS, React 18 hooks, Vite, Axios
+- Look: Chores has its own, built around the pixel-art cabin (`docs/superpowers/specs/2027-01-01-cabin-redesign-design.md`). Colours are in `tailwind.config.js` (the `gray` scale is plum), shared buttons, fields and bars in `src/index.css`
+- Icons: the database and API store emoji. `src/utils/art.js` maps them to the sprites in `src/assets/art/`, `<Art icon={emoji} />` draws them, and an emoji without a sprite shows as itself
+- Dialogs: `components/Dialog.jsx` (`Dialog`, and `useConfirm()` instead of `window.confirm`)
 - Gamification: XP → levels (sqrt curve), streaks, 10 predefined badges
 - Persons synced from HA on startup + periodic refresh
 - Notifications via HA Supervisor API → `notify.mobile_app_*`

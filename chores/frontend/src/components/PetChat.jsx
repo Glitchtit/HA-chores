@@ -112,9 +112,9 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
 
   const bubble = (key, mine, who, text, pictures = []) => (
     <div key={key} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-      <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm break-words ${
-        mine ? 'bg-blue-900/60 text-blue-100' : 'bg-gray-700 text-gray-100'}`}>
-        {who && <div className="text-[10px] text-gray-400">{who}</div>}
+      <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 break-words ${
+        mine ? 'bg-candle text-ember-ink' : 'bg-gray-700 text-gray-100'}`}>
+        {who && <div className="text-xs text-gray-400">{who}</div>}
         {pictures.map(({ src, alt }, i) => (
           // fixed height, so the log can scroll to the end before they load
           <button key={i} type="button" aria-label={`Enlarge ${alt}`} className="block max-w-full my-1 cursor-zoom-in"
@@ -130,13 +130,13 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
   return (
     <>
       {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
-      <div ref={cardRef} className="bg-gray-800 rounded-lg p-4 space-y-3"
+      <div ref={cardRef} className="space-y-3"
            onDragOver={e => e.preventDefault()}
            onDrop={e => { e.preventDefault(); if (activePerson) attach(e.dataTransfer.files); }}>
         <div ref={logRef} role="log" aria-label={`Chat with ${petName}`}
              className={`${typing ? 'h-48' : 'h-[45vh]'} overflow-y-auto space-y-2`}>
           {messages.length === 0 && !sending && (
-            <p className="text-sm text-gray-500">Nothing here yet. Say hi to {petName}!</p>
+            <p className="text-gray-500">Nothing here yet. Say hi to {petName}!</p>
           )}
           {messages.map(m => bubble(
             m.id,
@@ -151,7 +151,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
           {sending && bubble('typing', false, petName, <span className="animate-pulse">…</span>)}
         </div>
 
-        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-sm text-late">{error}</p>}
 
         {images.length > 0 && (
           <ul onMouseDown={keepFocus} className="flex flex-wrap gap-2">
@@ -160,7 +160,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
                 <img src={src} alt={`Picture ${i + 1} to send`} className="h-16 w-16 object-cover rounded-lg" />
                 <button type="button" aria-label={`Remove picture ${i + 1}`}
                         onClick={() => setImages(prev => prev.filter((_, j) => j !== i))}
-                        className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-gray-900 text-gray-300 hover:text-red-300 text-xs">
+                        className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-gray-900 text-gray-300 hover:text-late text-xs">
                   ✕
                 </button>
               </li>
@@ -176,7 +176,7 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
             <button type="button" onClick={() => fileRef.current.click()}
                     disabled={images.length >= MAX_IMAGES}
                     aria-label="Attach pictures" title="Attach pictures"
-                    className="bg-gray-700 hover:bg-gray-600 disabled:opacity-40 rounded-xl px-3 py-2 text-sm">
+                    className="btn-quiet w-12 px-0 text-xl">
               📎
             </button>
             <input
@@ -190,45 +190,45 @@ export default function PetChat({ pet, petName, activePerson, onChange }) {
               maxLength={500}
               aria-label={`Message to ${petName}`}
               placeholder={`Talk to ${petName}…`}
-              className="flex-1 min-w-0 bg-gray-700 border border-gray-600 focus:border-orange-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
+              className="field flex-1 min-w-0"
             />
             <button type="submit" disabled={(!draft.trim() && !images.length) || !!sending}
-                    className="bg-orange-500 hover:bg-orange-400 disabled:opacity-40 text-white rounded-xl px-4 py-2 text-sm">
+                    className="btn-main">
               Send
             </button>
           </form>
         ) : (
-          <p className="text-sm text-gray-500">Pick who you are at the top to chat.</p>
+          <p className="text-gray-500">Say who you are in Settings to chat.</p>
         )}
       </div>
 
       {/* Tall while typing, so there is always room to scroll the chat to the top */}
-      <div className={`bg-gray-800 rounded-lg p-4 space-y-3 ${typing ? 'min-h-screen' : ''}`}>
-        <h3 className="text-sm font-semibold text-gray-300">🐾 About {petName}</h3>
-        <p className="text-sm text-gray-400">{pet.mind.personality || 'Still waking up…'}</p>
+      <div className={`mt-8 space-y-3 ${typing ? 'min-h-screen' : ''}`}>
+        <h2 className="text-xl font-bold">About {petName}</h2>
+        <p className="text-gray-400">{pet.mind.personality || 'Still waking up…'}</p>
         {pet.mind.interests.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {pet.mind.interests.map(i => (
-              <span key={i} className="bg-gray-700 rounded-full px-3 py-1 text-xs text-gray-300">{i}</span>
+              <span key={i} className="bg-gray-700 rounded-lg px-3 py-1 text-gray-200">{i}</span>
             ))}
           </div>
         )}
         {life && <PetLife life={life} petName={petName} onChange={load} />}
         <details>
-          <summary className="text-sm text-gray-300 cursor-pointer">
-            🧠 Memories ({memories.length})
+          <summary className="text-gray-300 cursor-pointer">
+            Memories ({memories.length})
           </summary>
           <ul className="mt-2 divide-y divide-gray-700">
             {memories.map(m => (
-              <li key={m.id} className="flex items-start gap-2 py-2 text-sm text-gray-300">
+              <li key={m.id} className="flex items-start gap-2 py-2 text-gray-300">
                 <span className="flex-1 min-w-0 break-words">
                   {m.text}
-                  <span className="block text-[10px] text-gray-500">
+                  <span className="block text-xs text-gray-500">
                     {new Date(`${m.created_at.replace(' ', 'T')}Z`).toLocaleDateString()}{m.source && ` · from ${m.source}`}
                   </span>
                 </span>
                 <button type="button" onClick={() => forget(m.id)} aria-label={`Forget: ${m.text}`}
-                        title="Forget" className="text-gray-500 hover:text-red-300 px-2 py-1">✕</button>
+                        title="Forget" className="text-gray-500 hover:text-late px-2 py-1">✕</button>
               </li>
             ))}
           </ul>
@@ -247,18 +247,18 @@ function PetLife({ life, petName, onChange }) {
   const learning = life.tricks.filter(t => !t.learned);
   const explored = life.places.filter(p => p.visits > 0);
   const days = allDays ? life.journal : life.journal.slice(0, JOURNAL_SHOWN);
-  const heading = 'text-xs font-semibold uppercase tracking-wide text-gray-500';
-  const chip = 'bg-gray-700 rounded-full px-3 py-1 text-xs text-gray-300';
+  const heading = 'pt-2 text-lg font-bold';
+  const chip = 'bg-gray-700 rounded-lg px-3 py-1 text-gray-200';
 
   return (
     <div className="space-y-4 pt-1">
       <section className="space-y-2">
-        <h4 className={heading}>🫀 Inside</h4>
-        <p className="text-sm text-gray-300">
+        <h4 className={heading}>Inside</h4>
+        <p className="text-gray-300">
           {petName} feels {life.feeling_words}.
         </p>
         {life.project && (
-          <div className="flex items-center gap-2 text-sm text-gray-300">
+          <div className="flex items-center gap-2 text-gray-300">
             <span aria-hidden className="w-5 text-center">{life.project.emoji}</span>
             <span className="flex-1 min-w-0 truncate">{life.project.text}</span>
             <span className="text-xs text-gray-500">{life.project.done}/{life.project.steps}</span>
@@ -267,11 +267,11 @@ function PetLife({ life, petName, onChange }) {
         {life.beliefs.length > 0 && (
           <ul className="space-y-1">
             {life.beliefs.map(b => (
-              <li key={b.id} className="flex gap-2 text-sm text-gray-300">
+              <li key={b.id} className="flex gap-2 text-gray-300">
                 <span aria-hidden className="w-5 shrink-0 text-center">💭</span>
                 <span className="flex-1 min-w-0 break-words">
                   {b.text}
-                  <span className="text-[10px] text-gray-500"> · {'●'.repeat(b.confidence)}</span>
+                  <span className="text-xs text-gray-500"> · {'●'.repeat(b.confidence)}</span>
                 </span>
               </li>
             ))}
@@ -280,7 +280,7 @@ function PetLife({ life, petName, onChange }) {
         {life.culture.length > 0 && (
           <ul className="space-y-1">
             {life.culture.map(c => (
-              <li key={c.id} className="flex gap-2 text-sm text-gray-300">
+              <li key={c.id} className="flex gap-2 text-gray-300">
                 <span aria-hidden className="w-5 shrink-0 text-center">🤝</span>
                 <span className="flex-1 min-w-0 break-words">
                   {c.kind === 'ritual' && `Every day at ${c.hour}:00 with ${c.with}: ${c.text}`}
@@ -294,17 +294,17 @@ function PetLife({ life, petName, onChange }) {
       </section>
 
       <section className="space-y-2">
-        <h4 className={heading}>📖 Journal</h4>
+        <h4 className={heading}>Journal</h4>
         {days.length === 0 ? (
-          <p className="text-sm text-gray-500">Nothing written yet. Give {petName} a little time.</p>
+          <p className="text-gray-500">Nothing written yet. Give {petName} a little time.</p>
         ) : (
           <ul className="space-y-2">
             {days.map(d => (
-              <li key={d.id} className="flex gap-2 text-sm text-gray-300">
+              <li key={d.id} className="flex gap-2 text-gray-300">
                 <span aria-hidden className="w-5 shrink-0 text-center">{d.emoji || '•'}</span>
                 <span className="flex-1 min-w-0 break-words">
                   {d.text}
-                  <span className="block text-[10px] text-gray-500">
+                  <span className="block text-xs text-gray-500">
                     {new Date(`${d.created_at.replace(' ', 'T')}Z`).toLocaleDateString()}
                   </span>
                 </span>
@@ -314,14 +314,14 @@ function PetLife({ life, petName, onChange }) {
         )}
         {life.journal.length > JOURNAL_SHOWN && (
           <button type="button" onClick={() => setAllDays(v => !v)}
-                  className="text-xs text-orange-400 hover:text-orange-300">
+                  className="text-xs font-bold text-candle">
             {allDays ? 'Show less' : `Show all ${life.journal.length}`}
           </button>
         )}
       </section>
 
       <section className="space-y-2">
-        <h4 className={heading}>⭐ Tricks</h4>
+        <h4 className={heading}>Tricks</h4>
         {(learned.length > 0 || learning.length > 0) && (
           <div className="flex flex-wrap gap-2">
             {learned.map(t => <span key={t.id} className={chip}>⭐ {t.label}</span>)}
@@ -339,24 +339,24 @@ function PetLife({ life, petName, onChange }) {
       </section>
 
       <section className="space-y-2">
-        <h4 className={heading}>🎨 Hobbies</h4>
+        <h4 className={heading}>Hobbies</h4>
         {life.hobbies.length === 0 ? (
           <p className="text-xs text-gray-500">No hobbies yet. They grow out of what {petName} lives through.</p>
         ) : (
           <ul className="space-y-1">
             {life.hobbies.map(h => (
-              <li key={h.id} className="flex items-center gap-2 text-sm text-gray-300">
+              <li key={h.id} className="flex items-center gap-2 text-gray-300">
                 <span aria-hidden className="w-5 text-center">{h.emoji}</span>
                 <span className="w-32 truncate">
                   {h.name}
                   {!['chat', 'self'].includes(h.origin) && (
-                    <span className="block text-[10px] text-gray-500 truncate">from {h.origin}</span>
+                    <span className="block text-xs text-gray-500 truncate">from {h.origin}</span>
                   )}
                 </span>
-                <span className="flex-1 h-1.5 rounded-full bg-gray-700 overflow-hidden"
+                <span className="flex-1 h-3 rounded bg-gray-700 overflow-hidden"
                       role="meter" aria-label={`${h.name} strength`} aria-valuenow={h.strength}
                       aria-valuemin={0} aria-valuemax={100}>
-                  <span className="block h-full bg-pink-500" style={{ width: `${h.strength}%` }} />
+                  <span className="block h-full bg-gill" style={{ width: `${h.strength}%` }} />
                 </span>
               </li>
             ))}
@@ -366,7 +366,7 @@ function PetLife({ life, petName, onChange }) {
 
       {life.wishes.length > 0 && (
         <section className="space-y-2">
-          <h4 className={heading}>🌠 Wishes</h4>
+          <h4 className={heading}>Wishes</h4>
           <ul className="space-y-2">
             {life.wishes.map(w => <Wish key={w.id} wish={w} onChange={onChange} />)}
           </ul>
@@ -374,7 +374,7 @@ function PetLife({ life, petName, onChange }) {
       )}
 
       <section className="space-y-2">
-        <h4 className={heading}>🗺️ Places · {explored.length} of {life.places_total} explored</h4>
+        <h4 className={heading}>Places · {explored.length} of {life.places_total} explored</h4>
         {life.places.length === 0 ? (
           <p className="text-xs text-gray-500">{petName} will go exploring once it has hatched.</p>
         ) : (
@@ -394,7 +394,7 @@ function PetLife({ life, petName, onChange }) {
 
       {life.keepsakes.length > 0 && (
         <section className="space-y-2">
-          <h4 className={heading}>🎒 Keepsakes</h4>
+          <h4 className={heading}>Keepsakes</h4>
           <ul className="flex flex-wrap gap-2">
             {life.keepsakes.map(k => (
               <li key={k.id} className={chip}>{k.emoji} {k.name}</li>
@@ -405,13 +405,13 @@ function PetLife({ life, petName, onChange }) {
 
       {life.friends.length > 0 && (
         <section className="space-y-2">
-          <h4 className={heading}>💞 Friends</h4>
+          <h4 className={heading}>Friends</h4>
           <ul className="space-y-1">
             {life.friends.map(f => (
-              <li key={f.person_id} className="flex items-center gap-2 text-sm text-gray-300">
+              <li key={f.person_id} className="flex items-center gap-2 text-gray-300">
                 <span className="w-28 truncate">{f.name}</span>
-                <span className="flex-1 h-1.5 rounded-full bg-gray-700 overflow-hidden">
-                  <span className="block h-full bg-pink-500" style={{ width: `${f.closeness}%` }} />
+                <span className="flex-1 h-3 rounded bg-gray-700 overflow-hidden">
+                  <span className="block h-full bg-gill" style={{ width: `${f.closeness}%` }} />
                 </span>
               </li>
             ))}
@@ -454,18 +454,18 @@ function Wish({ wish, onChange }) {
     }
   };
   return (
-    <li className="text-sm text-gray-300">
+    <li className="text-gray-300">
       {wish.text}
       <span className="flex items-center gap-2 text-xs text-gray-500">
         {wishStatus(wish)}
         {wish.status === 'ready' && (
           <button type="button" onClick={stop} disabled={busy}
-                  className="ml-auto rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-50 px-3 py-1 text-xs text-gray-200">
+                  className="btn-quiet ml-auto px-3">
             Don&apos;t send
           </button>
         )}
       </span>
-      {error && <span className="block text-xs text-red-300">{error}</span>}
+      {error && <span className="block text-xs text-late">{error}</span>}
     </li>
   );
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  actionAnimation, isMirrored, landmarks, personality, positionOf, remembrance, shadowAnimation, standingPlace, step,
+  MESS_SPOTS, PET_SPOTS, actionAnimation, floorPlace, isMirrored, landmarks, personality, positionOf, remembrance, shadowAnimation, standingPlace, step,
 } from './petLife.js';
 
 const SPOTS = [{ left: 10, top: 80 }, { left: 25, top: 75 }, { left: 60, top: 80 }, { left: 85, top: 70 }];
@@ -119,7 +119,8 @@ test('neighbours greet each other face to face', () => {
   live([pet('a'), pet('b')], { spots: SPOTS.slice(0, 2) }, (life, before) => {
     if (life.a.action === 'hop' && life.b.action === 'hop' && before.a?.action !== 'hop' && before.b?.action !== 'hop') {
       greetings += 1;
-      assert.deepEqual([life.a.facesLeft, life.b.facesLeft], [false, true]);
+      const aIsLeft = positionOf(life.a, SPOTS).left < positionOf(life.b, SPOTS).left;
+      assert.deepEqual([life.a.facesLeft, life.b.facesLeft], [!aIsLeft, aIsLeft]);
     }
   });
   assert.ok(greetings > 5);
@@ -212,13 +213,13 @@ test('a nap in the bed ends with a stretch', () => {
 });
 
 test('pets go and sniff at a mess, and do not like it', () => {
-  const mess = { left: 40, top: 60 };
+  const mess = { left: 40, top: 65 };
   let visits = 0;
   live([pet('a')], { minutes: 60, messes: [mess] }, (life, before) => {
     if (life.a.action === 'sniff' && before.a.action === 'walk' && before.a.at?.key === 'mess') {
       visits += 1;
       const at = positionOf(life.a, SPOTS);
-      assert.equal(Math.abs(at.left - mess.left), 7);
+      assert.equal(Math.abs(at.left - mess.left), 12);
       assert.equal(life.a.facesLeft, mess.left < at.left);
     }
     if (before.a?.action === 'sniff' && before.a.queue[0]?.action === 'shake' && life.a.action !== 'sniff') {
@@ -274,10 +275,39 @@ test('a hop lifts the shadow with it', () => {
 });
 
 test('a pet called to a wall stands on the floor below it, or in the loft or on the sill', () => {
-  assert.deepEqual(standingPlace({ left: 50, top: 40 }), { left: 50, top: 62 });
-  assert.deepEqual(standingPlace({ left: 60, top: 15 }), { left: 60, top: 24 });
-  assert.deepEqual(standingPlace({ left: 20, top: 45 }), { left: 20, top: 50 });
-  assert.deepEqual(standingPlace({ left: 99, top: 99 }), { left: 96, top: 97 });
+  assert.deepEqual(standingPlace({ left: 50, top: 40 }), { left: 50, top: 61 });
+  assert.deepEqual(standingPlace({ left: 60, top: 15 }), { left: 60, top: 22 });
+  assert.deepEqual(standingPlace({ left: 22, top: 45 }), { left: 19, top: 52 });
+  assert.deepEqual(standingPlace({ left: 99, top: 99 }), { left: 91, top: 90 }); // the bed
+  assert.ok(standingPlace({ left: 12, top: 62 }).top > 85); // the left wall comes down to the front
+});
+
+test('nobody ever ends up on a wall', () => {
+  const stands = (p, where) => assert.deepEqual(
+    (({ left, top }) => ({ left, top }))(where(p)), { left: p.left, top: p.top });
+  PET_SPOTS.forEach(p => stands(p, standingPlace));
+  MESS_SPOTS.forEach(p => stands(p, floorPlace));
+  CABIN.forEach(p => stands(p, standingPlace));
+  const pets = [{ ...pet('a', 'happy'), arrivedAt: 1 }, { ...pet('b', 'happy'), arrivedAt: 2 }, pet('c'), pet('d')];
+  let seen = 0;
+  for (let seed = 1; seed < 15; seed++) {
+    live(pets, { minutes: 120, seed, spots: PET_SPOTS, places: CABIN, messes: MESS_SPOTS }, (life) => {
+      for (const me of Object.values(life)) if (me.at) { seen++; stands(me.at, standingPlace); }
+    });
+  }
+  assert.ok(seen > 1000);
+});
+
+test('pets hardly ever rest on top of each other', () => {
+  let ticks = 0, stacked = 0;
+  for (let seed = 1; seed < 15; seed++) {
+    live([pet('a'), pet('b'), pet('c')], { minutes: 120, seed, spots: PET_SPOTS, places: CABIN, messes: MESS_SPOTS }, (life) => {
+      const still = Object.values(life).filter(me => me.action !== 'walk').map(me => positionOf(me, PET_SPOTS));
+      ticks++;
+      if (still.some((p, i) => still.some((q, j) => j > i && Math.hypot(p.left - q.left, p.top - q.top) < 3))) stacked++;
+    });
+  }
+  assert.ok(stacked / ticks < 0.005, `${(100 * stacked / ticks).toFixed(2)}%`);
 });
 
 test('a pet shows off the tricks it learned, with a star', () => {
@@ -311,7 +341,7 @@ test('two pets who just talked get together, once', () => {
   const meeting = { a: 'a', b: 'b', key: 7 };
   let life = step({}, [pet('a'), pet('b')], SPOTS, { now: 0, hour: 12 });
   life = step(life, [pet('a'), pet('b')], SPOTS, { now: 500, hour: 12, meeting });
-  assert.deepEqual([life.a.action, life.a.at.left, life.a.queue], ['walk', 16, [{ action: 'greet', with: 'b' }]]);
+  assert.deepEqual([life.a.action, life.a.at.left, life.a.queue], ['walk', 37, [{ action: 'greet', with: 'b' }]]);
   // once met, the same talk does not send it over again
   const later = { ...life, a: { ...life.a, action: null, until: 99_999 }, b: { ...life.b, action: null, until: 99_999 } };
   assert.equal(step(later, [pet('a'), pet('b')], SPOTS, { now: 9000, hour: 12, meeting }).a.action, null);

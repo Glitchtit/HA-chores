@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as api from '../api';
+import Art from './Art';
 import hatParty       from '../assets/pets/cosmetics/hats/hat_party.png';
 import hatCrown       from '../assets/pets/cosmetics/hats/hat_crown.png';
 import hatChef        from '../assets/pets/cosmetics/hats/hat_chef.png';
@@ -20,6 +21,11 @@ import hatBeret       from '../assets/pets/cosmetics/hats/hat_beret.png';
 import hatGraduate    from '../assets/pets/cosmetics/hats/hat_graduate.png';
 import hatHalo        from '../assets/pets/cosmetics/hats/hat_halo.png';
 import hatLaurel      from '../assets/pets/cosmetics/hats/hat_laurel.png';
+import hatTeacup      from '../assets/pets/cosmetics/hats/hat_teacup.png';
+import hatBasket      from '../assets/pets/cosmetics/hats/hat_basket.png';
+import hatLid         from '../assets/pets/cosmetics/hats/hat_lid.png';
+import hatSaucepan    from '../assets/pets/cosmetics/hats/hat_saucepan.png';
+import hatHardhat     from '../assets/pets/cosmetics/hats/hat_hardhat.png';
 import particleSparkle   from '../assets/pets/cosmetics/particles/particle_sparkle.webp';
 import particleHearts    from '../assets/pets/cosmetics/particles/particle_hearts.webp';
 import particleFire      from '../assets/pets/cosmetics/particles/particle_fire.webp';
@@ -61,6 +67,11 @@ const COSMETIC_IMG = {
   hat_graduate:       hatGraduate,
   hat_halo:           hatHalo,
   hat_laurel:         hatLaurel,
+  hat_teacup:         hatTeacup,
+  hat_basket:         hatBasket,
+  hat_lid:            hatLid,
+  hat_saucepan:       hatSaucepan,
+  hat_hardhat:        hatHardhat,
   particle_sparkle:   particleSparkle,
   particle_hearts:    particleHearts,
   particle_fire:      particleFire,
@@ -92,92 +103,30 @@ const SLOT_LABEL = {
 
 const SLOT_ORDER = ['hat', 'background', 'particle', 'nameplate'];
 
-const UNLOCK_LABEL = {
-  shop: 'Shop',
-  level: 'Level unlock',
-  boss: 'Boss reward',
-  gift: 'Gifted',
-};
-
 function ItemCard({ item, onPurchase, onEquip, onUnequip, tokens, busy }) {
   const cantAfford = !item.owned && item.unlock_type === 'shop' && item.cost_tokens > tokens;
   const lockedByLevel = !item.owned && item.unlock_type === 'level' && !item.unlocked;
   const bossLocked = !item.owned && item.unlock_type === 'boss';
 
+  const button = (label, onClick, { look = 'btn-main', off = false } = {}) => (
+    <button type="button" className={`${look} mt-2 w-full px-2`} onClick={onClick} disabled={busy || off}>{label}</button>
+  );
   let cta;
-  if (item.equipped) {
-    cta = (
-      <button
-        className="w-full mt-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 px-2 py-1.5"
-        onClick={() => onUnequip(item.slot)}
-        disabled={busy}
-      >
-        Unequip
-      </button>
-    );
-  } else if (item.owned) {
-    cta = (
-      <button
-        className="w-full mt-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs text-white px-2 py-1.5"
-        onClick={() => onEquip(item.id)}
-        disabled={busy}
-      >
-        Equip
-      </button>
-    );
-  } else if (bossLocked) {
-    cta = (
-      <button className="w-full mt-2 rounded-lg bg-gray-800 text-[11px] text-gray-500 px-2 py-1.5 cursor-not-allowed" disabled>
-        Defeat the boss
-      </button>
-    );
-  } else if (lockedByLevel) {
-    cta = (
-      <button className="w-full mt-2 rounded-lg bg-gray-800 text-[11px] text-gray-500 px-2 py-1.5 cursor-not-allowed" disabled>
-        Lv. {item.unlock_value}
-      </button>
-    );
-  } else {
-    cta = (
-      <button
-        className={`w-full mt-2 rounded-lg text-xs px-2 py-1.5 ${
-          cantAfford
-            ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-            : 'bg-blue-600 hover:bg-blue-500 text-white'
-        }`}
-        onClick={() => onPurchase(item.id)}
-        disabled={busy || cantAfford}
-        title={cantAfford ? 'Not enough tokens' : ''}
-      >
-        {item.cost_tokens > 0 ? `${item.cost_tokens} 🪙` : 'Claim'}
-      </button>
-    );
-  }
+  if (item.equipped) cta = button('Take off', () => onUnequip(item.slot), { look: 'btn-quiet' });
+  else if (item.owned) cta = button('Wear', () => onEquip(item.id));
+  else if (bossLocked) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">Beat its boss to get it</p>;
+  else if (lockedByLevel) cta = <p className="mt-2 flex min-h-[44px] items-center text-sm text-gray-400">From level {item.unlock_value}</p>;
+  else if (item.cost_tokens > 0) {
+    cta = button(<><Art name="coin" size={22} />{item.cost_tokens}</>, () => onPurchase(item.id), { off: cantAfford });
+  } else cta = button('Take it', () => onPurchase(item.id));
 
-  const assetSrc = COSMETIC_IMG[item.id];
+  const src = COSMETIC_IMG[item.id];
   return (
-    <div
-      className={`rounded-xl border p-3 flex flex-col items-center text-center ${
-        item.equipped
-          ? 'bg-orange-500/10 border-orange-400/60'
-          : item.owned
-          ? 'bg-gray-800 border-gray-700'
-          : 'bg-gray-800/60 border-gray-700/60'
-      }`}
-    >
-      {assetSrc ? (
-        <img
-          src={assetSrc}
-          alt={item.name}
-          className="pixelated h-12 w-12 object-contain"
-        />
-      ) : (
-        <div className="text-3xl">{item.icon || '✨'}</div>
-      )}
-      <div className="mt-1 text-sm font-medium text-gray-100">{item.name}</div>
-      <div className="text-[10px] uppercase tracking-wide text-gray-500 mt-0.5">
-        {UNLOCK_LABEL[item.unlock_type] || item.unlock_type}
-      </div>
+    <div className={`flex flex-col items-center rounded-2xl p-3 text-center ${item.equipped ? 'bg-gray-700 ring-2 ring-candle' : 'bg-gray-800'}`}>
+      {src
+        ? <img src={src} alt="" className={`pixelated h-20 w-20 object-contain ${bossLocked || lockedByLevel ? 'opacity-40 grayscale' : ''}`} />
+        : <Art icon={item.icon || '✨'} size={80} />}
+      <span className="mt-1.5 flex-1 font-semibold leading-tight">{item.name}</span>
       {cta}
     </div>
   );
@@ -194,7 +143,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       const d = await api.getMyCosmetics(personId);
       setData(d);
     } catch (e) {
-      setError('Failed to load shop');
+      setError('Could not open the shop');
     }
   }, [personId]);
 
@@ -210,7 +159,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       await reload();
       onChange?.();
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Purchase failed');
+      setError(e?.response?.data?.detail || 'Could not buy it');
     } finally {
       setBusy(false);
     }
@@ -224,7 +173,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       await reload();
       onChange?.();
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Equip failed');
+      setError(e?.response?.data?.detail || 'Could not put it on');
     } finally {
       setBusy(false);
     }
@@ -238,7 +187,7 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
       await reload();
       onChange?.();
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Unequip failed');
+      setError(e?.response?.data?.detail || 'Could not take it off');
     } finally {
       setBusy(false);
     }
@@ -259,53 +208,26 @@ export default function PetShop({ personId, viewMode = 'shop', onChange }) {
     return groups;
   }, [filtered]);
 
-  if (!data) {
-    return <div className="text-gray-400 text-sm">Loading…</div>;
-  }
+  if (!data) return <p className="text-gray-400">{error || 'Loading…'}</p>;
 
   return (
-    <div className="space-y-4 max-w-3xl mx-auto">
-      <div className="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-2">
-        <span className="text-sm text-gray-300">
-          {viewMode === 'wardrobe' ? 'Your collection' : 'Spend tokens earned from chores'}
-        </span>
-        <span className="text-base font-semibold text-amber-300">{data.tokens} 🪙</span>
-      </div>
-
-      {error && (
-        <div className="bg-rose-900/40 border border-rose-700 text-rose-200 text-sm rounded-lg px-3 py-2">
-          {error}
-        </div>
-      )}
-
+    <div className="space-y-7">
+      <p className="flex items-center gap-2 text-lg font-bold"><Art name="coin" size={32} />{data.tokens} coins</p>
+      {error && <p role="alert" className="font-semibold text-late">{error}</p>}
       {viewMode === 'wardrobe' && filtered.length === 0 && (
-        <div className="text-gray-400 text-sm text-center py-8">
-          You don't own any cosmetics yet. Head to the shop!
-        </div>
+        <p className="text-gray-300">Nothing in here yet. Coins from chores buy the first hat.</p>
       )}
-
-      {SLOT_ORDER.map((slot) =>
-        grouped[slot]?.length ? (
-          <section key={slot} className="space-y-2">
-            <h3 className="text-xs uppercase tracking-widest text-gray-400">
-              {SLOT_LABEL[slot] || slot}
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {grouped[slot].map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  tokens={data.tokens}
-                  busy={busy}
-                  onPurchase={handlePurchase}
-                  onEquip={handleEquip}
-                  onUnequip={handleUnequip}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null,
-      )}
+      {SLOT_ORDER.map((slot) => grouped[slot]?.length > 0 && (
+        <section key={slot}>
+          <h2 className="text-xl font-bold">{SLOT_LABEL[slot] || slot}</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {grouped[slot].map((item) => (
+              <ItemCard key={item.id} item={item} tokens={data.tokens} busy={busy}
+                        onPurchase={handlePurchase} onEquip={handleEquip} onUnequip={handleUnequip} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

@@ -33,6 +33,7 @@ from notifications import (
     notify_streak_final_warning,
     notify_weekly_summary,
     notify_badge_earned,
+    notify_boss,
     notify_chore_reminder,
     get_notif_config,
 )
@@ -176,14 +177,20 @@ async def _scheduler_loop():
                         logger.info("Challenge tick: %s", tick_result)
                 except Exception as e:
                     logger.error("Challenge tick failed: %s", e)
-                try:
-                    import bosses as _bosses
-                    from database import get_connection as _get_conn
-                    boss_tick = _bosses.tick(_get_conn())
-                    if boss_tick.get("activated") or boss_tick.get("expired"):
-                        logger.info("Boss tick: %s", boss_tick)
-                except Exception as e:
-                    logger.error("Boss tick failed: %s", e)
+
+            try:
+                import bosses as _bosses
+                from database import get_connection as _get_conn
+                boss_tick = _bosses.tick(_get_conn())
+                if boss_tick["activated"] or boss_tick["expired"]:
+                    logger.info("Boss tick: %s", boss_tick)
+                # In the morning, so its notification wakes nobody; told once, also right after a start
+                arrived = _bosses.arrive(_get_conn()) if now.hour >= 8 else None
+                if arrived:
+                    for p in _get_conn().execute("SELECT entity_id FROM persons").fetchall():
+                        await notify_boss(p["entity_id"], arrived)
+            except Exception as e:
+                logger.error("Boss tick failed: %s", e)
 
             from database import get_connection
             conn = get_connection()

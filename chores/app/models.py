@@ -334,6 +334,7 @@ class CompleteResult(BaseModel):
     pet_evolved: bool = False
     pet_stage: Optional[str] = None
     class_pick_prompt: bool = False
+    boss_defeated: Optional[dict] = None
 
 
 class PersonBadgeStatus(BaseModel):

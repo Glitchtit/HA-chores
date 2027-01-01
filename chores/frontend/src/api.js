@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { localISODate } from './utils/date.js';
 
 // Derive ingress base path from current URL — works even if nginx sub_filter
 // fails to inject the meta tag. Under HA ingress the pathname is
@@ -45,6 +46,14 @@ export const undoInstance = (id) => api.post(`/assignments/${id}/undo`, {}).then
 export const assignInstance = (id, personId, assignedBy = null) =>
   api.post(`/assignments/${id}/assign`, { person_id: personId, assigned_by: assignedBy }).then(r => r.data);
 
+/** Done right now, for a chore that was not on today's list; Undo takes it away again. */
+export const doNow = async (choreId, personId) => {
+  const instance = await createInstance({
+    chore_id: choreId, due_date: localISODate(), assigned_to: personId, created_by: personId,
+  });
+  return completeInstance(instance.id, personId, '', true, true);
+};
+
 // ── Persons ─────────────────────────────────────────────────────────────────
 export const getPersons = () => api.get('/persons/').then(r => r.data);
 export const getMe = () => api.get('/persons/me').then(r => r.data);
@@ -90,9 +99,6 @@ export const setPetDesign = (entityId, design) =>
   api.put(`/pets/${entityId}/design`, { design }).then(r => r.data);
 export const setPetName = (entityId, name) =>
   api.put(`/pets/${entityId}/name`, { name }).then(r => r.data);
-export const getLayout = () => api.get('/pets/layout').then(r => r.data);
-export const saveLayout = (layout) => api.put('/pets/layout', layout).then(r => r.data);
-export const deleteLayout = () => api.delete('/pets/layout').then(r => r.data);
 export const getPetMessages = (entityId, viewer) =>
   api.get(`/pets/${entityId}/messages`, { params: { viewer } }).then(r => r.data);
 export const sendPetMessage = (entityId, sender, text, images = []) =>
@@ -153,14 +159,6 @@ export const equipCosmetic = (entityId, cosmeticId) =>
   api.post(`/cosmetics/${entityId}/equip`, { cosmetic_id: cosmeticId }).then(r => r.data);
 export const unequipCosmetic = (entityId, slot) =>
   api.post(`/cosmetics/${entityId}/unequip`, { slot }).then(r => r.data);
-
-// ── Placed nameplates (v0.7.0) ──────────────────────────────────────────────
-export const getPlacedNameplates = () =>
-  api.get('/cosmetics/nameplates/placed').then(r => r.data);
-export const placeNameplate = (entityId, cosmeticId, x, y) =>
-  api.put(`/cosmetics/nameplates/placed/${entityId}`, { cosmetic_id: cosmeticId, x, y }).then(r => r.data);
-export const removeNameplate = (entityId) =>
-  api.delete(`/cosmetics/nameplates/placed/${entityId}`).then(r => r.data);
 
 // ── Class specialization (v0.4.4) ────────────────────────────────────────────
 export const getClassCatalog = () => api.get('/classes/').then(r => r.data);

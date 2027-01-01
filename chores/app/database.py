@@ -427,15 +427,6 @@ CREATE TABLE IF NOT EXISTS person_cosmetics (
     PRIMARY KEY (person_id, cosmetic_id)
 );
 
--- ── v0.7.0: placed nameplates (one per person, visible to all) ────────────
-CREATE TABLE IF NOT EXISTS placed_nameplates (
-    person_id   TEXT PRIMARY KEY REFERENCES persons(entity_id) ON DELETE CASCADE,
-    cosmetic_id TEXT NOT NULL REFERENCES cosmetics(id) ON DELETE CASCADE,
-    x           REAL NOT NULL DEFAULT 50.0,
-    y           REAL NOT NULL DEFAULT 90.0,
-    placed_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 -- ── v0.4.5: Daily quests ───────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS daily_quests (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -489,6 +480,7 @@ CREATE TABLE IF NOT EXISTS boss_events (
     name               TEXT NOT NULL,
     description        TEXT DEFAULT '',
     icon               TEXT DEFAULT '👹',
+    category           TEXT DEFAULT 'other',
     start_date         TEXT NOT NULL,
     end_date           TEXT NOT NULL,
     status             TEXT DEFAULT 'upcoming'
@@ -606,6 +598,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("chore_instances", "created_by", "TEXT DEFAULT NULL"),
         # chore_instances columns (v0.8.12 — snapshot that lets a completion be undone)
         ("chore_instances", "undo", "TEXT DEFAULT NULL"),
+        # the chore type a boss grew out of picks which one it is (v0.22.0)
+        ("boss_events", "category", "TEXT DEFAULT 'other'"),
         # smaller tasks inside a chore (v0.20.0 — JSON, see models.read_subtasks/read_ticks)
         ("chores", "subtasks", "TEXT DEFAULT NULL"),
         ("chore_instances", "subtasks_done", "TEXT DEFAULT NULL"),
@@ -683,6 +677,11 @@ SEED_COSMETICS = [
     # ── Boss-defeat exclusives (revealed at defeat; hidden until then) ───────
     ("hat_laurel",        "Spring Laurel",        "hat", "🌿", 0, "boss", "spring_cleaning", "", 1),
     ("bg_aurora",         "Aurora",               "background", "🌠", 0, "boss", "deep_clean", "", 1),
+    ("hat_teacup",        "Teacup",               "hat", "🍵", 0, "boss", "dishes", "", 1),
+    ("hat_basket",        "Laundry Basket",       "hat", "🧺", 0, "boss", "laundry", "", 1),
+    ("hat_lid",           "Trash Can Lid",        "hat", "🗑️", 0, "boss", "trash", "", 1),
+    ("hat_saucepan",      "Saucepan",             "hat", "🍳", 0, "boss", "cooking", "", 1),
+    ("hat_hardhat",       "Hard Hat",             "hat", "👷", 0, "boss", "upkeep", "", 1),
 
     # ── Expansion pack (v0.6.1): 12 new hats + 8 new particles ──────────────
     # Hats (tokens)
@@ -744,6 +743,7 @@ NOTIF_DEFAULTS = {
     "notif_badge":    {"enabled": True},
     "notif_levelup":  {"enabled": True},
     "notif_pet":      {"enabled": True},
+    "notif_boss":     {"enabled": True},
     "notif_reminder": {"enabled": True, "when": "day_of", "hour": 8},
     "notif_streak":   {"enabled": True, "hour": 18},
     "notif_weekly":   {"enabled": True, "weekday": 0, "hour": 9},

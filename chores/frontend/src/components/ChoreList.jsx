@@ -1,31 +1,36 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import * as api from '../api';
+import { artFor, CHORE_ICONS } from '../utils/art';
 import { localISODate } from '../utils/date';
 import { recurrenceOptions } from '../utils/recurrence';
 import { errorMessage } from '../utils/errors';
-
-const DIFFICULTY_COLORS = {
-  easy: 'bg-emerald-600',
-  medium: 'bg-amber-600',
-  hard: 'bg-red-600',
-};
+import Art from './Art';
+import Dialog, { useConfirm } from './Dialog';
+import { useGameEffects } from './effects/GameEffects';
+import PersonPickerModal from './PersonPickerModal';
+import Row from './Row';
 
 const DIFFICULTY_XP = { easy: 5, medium: 10, hard: 20 };
-const DIFFICULTY_LABELS = { easy: '❤️', medium: '💖💖', hard: '❤️‍🔥❤️‍🔥❤️‍🔥' };
-
 const CATEGORY_META = {
-  dishes:   { label: 'Dishes',   icon: '🍽️' },
-  laundry:  { label: 'Laundry',  icon: '👕' },
-  cleaning: { label: 'Cleaning', icon: '🧹' },
-  trash:    { label: 'Trash',    icon: '🗑️' },
-  cooking:  { label: 'Cooking',  icon: '🍳' },
-  upkeep:   { label: 'Upkeep',   icon: '🔧' },
-  other:    { label: 'Other',    icon: '📦' },
+  dishes:   { label: 'Dishes',   art: 'dishes' },
+  laundry:  { label: 'Laundry',  art: 'laundry' },
+  cleaning: { label: 'Cleaning', art: 'broom' },
+  trash:    { label: 'Trash',    art: 'trash' },
+  cooking:  { label: 'Cooking',  art: 'pot' },
+  upkeep:   { label: 'Upkeep',   art: 'wrench' },
+  other:    { label: 'Other',    art: 'box' },
 };
+const MODE_NOTE = { rotation: 'takes turns', claim: 'up for grabs' };
 
 const CATEGORY_ORDER = ['dishes', 'laundry', 'cleaning', 'trash', 'cooking', 'upkeep', 'other'];
 
-export default function ChoreList({ persons, activePerson, addToast, onQuickDone }) {
+export default function ChoreList({ persons, activePerson, addToast }) {
+  const confirm = useConfirm();
+  const { triggerEffects } = useGameEffects();
+  const [category, setCategory] = useState('all');
+  const [openId, setOpenId] = useState(null);
+  const [askWho, setAskWho] = useState(null); // { chore, from }: done on a shared screen
+  const [loaded, setLoaded] = useState(false);
   const [chores, setChores] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -60,8 +65,9 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
   const load = useCallback(async () => {
     try {
       setChores(await api.getChores(false));
-    } catch { /* ignore */ }
-  }, []);
+    } catch { addToast('Could not load the chores', 'error'); }
+    setLoaded(true);
+  }, [addToast]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -121,15 +127,15 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
     try {
       if (editId) {
         await api.updateChore(editId, data);
-        addToast('Chore updated', 'success');
+        addToast('Saved', 'success');
       } else {
         await api.createChore(data);
-        addToast('Chore created', 'success');
+        addToast(`${data.name} added`, 'success');
       }
       resetForm();
       load();
     } catch (e) {
-      addToast(errorMessage(e, 'Failed to save chore'), 'error');
+      addToast(errorMessage(e, 'Could not save it'), 'error');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -137,20 +143,23 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
   };
 
   const handleDelete = async (chore) => {
-    if (!confirm('Delete this chore and all its instances?')) return;
+    const yes = await confirm({
+      title: `Delete ${chore.name}?`, text: 'It goes from every list, today’s too.', action: 'Delete', danger: true,
+    });
+    if (!yes) return;
     try {
       await api.deleteChore(chore.id);
-      addToast('Chore deleted', 'success');
+      addToast(`${chore.name} is deleted`, 'success');
       load();
     } catch (e) {
       // 409: it has completions, whose XP the leaderboard still counts.
       if (e?.response?.status === 409) {
         const detail = e.response.data?.detail || 'This chore has completions; deactivate it instead';
         if (!chore.active) addToast(detail, 'error');
-        else if (confirm(`${detail}. Deactivate "${chore.name}" now?`)) handleToggleActive(chore);
+        else if (await confirm({ title: `Pause ${chore.name} instead?`, text: 'It has been done before, and that XP still counts. A paused chore stays off every list.', action: 'Pause it' })) handleToggleActive(chore);
         return;
       }
-      addToast('Failed to delete', 'error');
+      addToast('Could not delete it', 'error');
     }
   };
 
@@ -159,15 +168,21 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       await api.updateChore(chore.id, { active: !chore.active });
       load();
     } catch {
-      addToast('Failed to update', 'error');
+      addToast('Could not change it', 'error');
     }
   };
 
-  const handleQuickDone = (chore, e) => {
-    if (!activePerson) { addToast('No active person selected', 'error'); return; }
-    if (!confirm(`Mark "${chore.name}" as done right now?`)) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    onQuickDone(chore, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  const markDone = async (chore, from, personId) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      triggerEffects(await api.doNow(chore.id, personId), { icon: chore.icon, from });
+      setOpenId(null);
+    } catch (e) {
+      addToast(errorMessage(e, 'Could not mark it done'), 'error');
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   const openAssign = (chore) => {
@@ -190,138 +205,104 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
       addToast(`Assigned to ${persons.find(p => p.entity_id === assignForm.person_id)?.name || 'person'}`, 'success');
       setAssignChore(null);
     } catch {
-      addToast('Failed to assign chore', 'error');
+      addToast('Could not assign it', 'error');
     }
   };
 
-  const renderChoreCard = (c, depth = 0) => {
+  const schedule = (c) => c.recurrence
+    ? recurrenceOptions(c.recurrence).find(o => o.value === c.recurrence).label : 'When needed';
+
+  const choreRow = (c, parent) => {
     const followup = c.followup_chore_id ? choreMap[c.followup_chore_id] : null;
-    return (
-      <div key={c.id} className={depth > 0 ? 'mt-1 ml-5 pl-3 border-l-2 border-purple-700/50' : ''}>
-        <div className={`bg-gray-800 rounded-lg p-4 ${!c.active ? 'opacity-50' : ''}`}>
-          {depth > 0 && (
-            <div className="flex items-center gap-1 text-xs text-purple-400 mb-2">
-              <span>↳</span> follow-up
-            </div>
-          )}
-          {/* Chore info */}
-          <div className="flex items-center gap-3 min-w-0 mb-3">
-            <span className="text-3xl shrink-0">{c.icon}</span>
-            <div className="min-w-0">
-              <div className="font-semibold text-base truncate">{c.name}</div>
-              <div className="flex flex-wrap gap-2 mt-1">
-                <span className={`text-xs px-2 py-0.5 rounded-full ${DIFFICULTY_COLORS[c.difficulty]}`}>
-                  {DIFFICULTY_LABELS[c.difficulty] || c.difficulty}
-                </span>
-                <span className="text-xs text-gray-500">{c.xp_reward} XP</span>
-                {c.recurrence && (
-                  <span className="text-xs text-blue-400">🔄 {c.recurrence}</span>
-                )}
-                <span className="text-xs text-gray-500">{c.assignment_mode}</span>
-                {c.followup_chore_id && (() => {
-                  const fu = choreMap[c.followup_chore_id];
-                  return fu ? (
-                    <span className="text-xs text-purple-400">🔗 {fu.icon} {fu.name}</span>
-                  ) : null;
-                })()}
-              </div>
-            </div>
+    const open = openId === c.id;
+    const toggle = () => setOpenId(open ? null : c.id);
+    const note = [
+      !c.active && 'Paused', parent ? `After ${parent.name}` : schedule(c), `${c.xp_reward} XP`, MODE_NOTE[c.assignment_mode],
+      c.subtasks?.length > 0 && `${c.subtasks.length} parts`,
+    ].filter(Boolean).join(', ');
+    return [
+      <Row key={c.id} icon={c.icon} title={c.name} note={note} faded={!c.active} open={open} onToggle={toggle}
+           action={<span aria-hidden onClick={toggle}
+                         className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-2xl text-gray-400">{open ? '✕' : '⋯'}</span>}>
+        <div className="pb-4">
+          {c.description && <p className="mb-3 whitespace-pre-line text-gray-300">{c.description}</p>}
+          <div className="grid grid-flow-col auto-cols-fr gap-2">
+            {c.active && (
+              <button type="button" className="btn-main px-2"
+                      onClick={e => (activePerson ? markDone(c, e.currentTarget, activePerson) : setAskWho({ chore: c, from: e.currentTarget }))}>
+                Done now
+              </button>
+            )}
+            {c.active && <button type="button" className="btn-quiet px-2" onClick={() => openAssign(c)}>Assign</button>}
+            <button type="button" className="btn-quiet px-2" onClick={() => openEdit(c)}>Edit</button>
           </div>
-          {/* Action buttons row */}
-          <div className="flex gap-2">
-            {c.active && (
-              <button onClick={(e) => handleQuickDone(c, e)}
-                className="flex-1 py-2.5 bg-green-700 hover:bg-green-600 rounded-lg text-base font-medium transition-colors"
-                title="Quick done – mark as completed now">
-                ✅ Done
-              </button>
-            )}
-            {c.active && (
-              <button onClick={() => openAssign(c)}
-                className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-base font-medium transition-colors"
-                title="Assign to person">
-                👤 Assign
-              </button>
-            )}
-            <button onClick={() => openEdit(c)}
-              className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-base font-medium transition-colors"
-              title="Edit">
-              ✏️ Edit
-            </button>
-            <button onClick={() => handleToggleActive(c)}
-              className="py-2.5 px-4 bg-gray-700 hover:bg-gray-600 rounded-lg text-base transition-colors"
-              title={c.active ? 'Deactivate' : 'Activate'}>
-              {c.active ? '⏸️' : '▶️'}
-            </button>
-            <button onClick={() => handleDelete(c)}
-              className="py-2.5 px-4 bg-gray-700 hover:bg-red-900 rounded-lg text-base text-red-400 transition-colors"
-              title="Delete">
-              🗑️
-            </button>
+          <div className="mt-1 flex justify-between">
+            <button type="button" className="btn-plain !text-gray-300" onClick={() => handleToggleActive(c)}>{c.active ? 'Pause' : 'Start again'}</button>
+            <button type="button" className="btn-plain !text-late" onClick={() => handleDelete(c)}>Delete</button>
           </div>
         </div>
-        {followup && renderChoreCard(followup, depth + 1)}
-      </div>
-    );
+      </Row>,
+      // a loop of follow-ups never starts here: only chores that follow nothing are listed
+      ...(followup ? [<li key={`after-${c.id}`} className="pl-6"><ul>{choreRow(followup, c)}</ul></li>] : []),
+    ];
   };
 
+  const used = CATEGORY_ORDER.filter(cat => groupedChores[cat].length > 0);
+  const filter = (id, art, label) => (
+    <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}
+            className={`flex w-[72px] shrink-0 flex-col items-center gap-1 rounded-xl py-2 text-[13px] font-semibold ${
+              category === id ? 'bg-candle text-ember-ink' : 'bg-gray-800 text-gray-100 hover:bg-gray-700'}`}>
+      <Art name={art} size={38} />{label}
+    </button>
+  );
+
   return (
-    <div className="max-w-lg mx-auto space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">📋 Manage Chores</h2>
-        <button
-          onClick={() => { resetForm(); setShowForm(true); }}
-          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-medium"
-        >
-          + New Chore
-        </button>
+    <div className="page">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold">All chores</h1>
+        <button type="button" className="btn-main" onClick={() => { resetForm(); setShowForm(true); }}>New chore</button>
       </div>
+
+      {askWho && (
+        <PersonPickerModal title="Who did it?" persons={persons} onCancel={() => setAskWho(null)}
+                           onSelect={id => { setAskWho(null); markDone(askWho.chore, askWho.from, id); }} />
+      )}
 
       {/* Form modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-4"
-             onClick={() => resetForm()}>
-          <div className="bg-gray-800 rounded-xl p-5 w-full max-w-md max-h-[90vh] overflow-auto"
-               onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-4">
-              {editId ? 'Edit Chore' : 'New Chore'}
-            </h3>
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <div className="flex gap-3">
-                <div className="w-16">
-                  <label className="text-xs text-gray-400">Icon</label>
-                  <input
-                    value={form.icon}
-                    onChange={e => setForm(f => ({ ...f, icon: e.target.value }))}
-                    className="w-full bg-gray-700 rounded px-2 py-2 text-center text-2xl"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="text-xs text-gray-400">Name *</label>
-                  <input
-                    value={form.name}
-                    onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                    required
-                    className="w-full bg-gray-700 rounded px-3 py-2"
-                    placeholder="Vacuum living room"
-                  />
-                </div>
-              </div>
+        <Dialog title={editId ? 'Edit chore' : 'New chore'} onClose={resetForm} wide>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <label className="block">
+                <span className="label">Name</span>
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                       required className="field" placeholder="Vacuum the living room" />
+              </label>
 
-              <div>
-                <label className="text-xs text-gray-400">Description</label>
-                <textarea
-                  value={form.description}
-                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-3 py-2 h-20"
-                  placeholder="Optional details..."
-                />
-              </div>
+              <fieldset>
+                <legend className="label">Picture</legend>
+                <div className="grid max-h-[196px] grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-1.5 overflow-y-auto rounded-xl bg-gray-900 p-2">
+                  {CHORE_ICONS.map(([emoji, name]) => (
+                    <button key={name} type="button" aria-label={name} aria-pressed={artFor(form.icon) === name}
+                            onClick={() => setForm(f => ({ ...f, icon: emoji }))}
+                            className={`flex h-14 items-center justify-center rounded-lg ${artFor(form.icon) === name ? 'bg-candle' : 'hover:bg-gray-700'}`}>
+                      <Art name={name} size={42} />
+                    </button>
+                  ))}
+                </div>
+                <label className="mt-2 flex items-center gap-3 text-sm text-gray-300">
+                  Or any emoji
+                  <input value={form.icon} onChange={e => setForm(f => ({ ...f, icon: e.target.value }))} className="field !w-20 text-center" />
+                </label>
+              </fieldset>
+
+              <label className="block">
+                <span className="label">Notes</span>
+                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                          className="field h-20" />
+              </label>
 
               <fieldset className="min-w-0">
-                <legend className="text-xs text-gray-400">
-                  Smaller tasks <span className="text-gray-600">(optional)</span>
-                </legend>
+                <legend className="label">Parts, if it has any</legend>
                 <div className="space-y-3">
                   {form.subtasks.map((t, i) => (
                     <div key={i} className="flex flex-wrap sm:flex-nowrap gap-2">
@@ -331,15 +312,15 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSubtask(); } }}
                         autoFocus={!t.name}
                         maxLength={100}
-                        aria-label={`Task ${i + 1}`}
-                        placeholder="Clear sofa table"
-                        className="basis-full sm:basis-0 flex-1 min-w-0 bg-gray-700 rounded px-3 py-2"
+                        aria-label={`Part ${i + 1}`}
+                        placeholder="Clear the sofa table"
+                        className="field basis-full sm:basis-0 flex-1 min-w-0"
                       />
                       <select
                         value={t.person || ''}
                         onChange={e => setSubtask(i, { person: e.target.value || null })}
-                        aria-label={`Who does task ${i + 1}`}
-                        className="flex-1 min-w-0 bg-gray-700 rounded px-2 py-2 text-sm"
+                        aria-label={`Who does part ${i + 1}`}
+                        className="field flex-1 min-w-0"
                       >
                         <option value="">Whoever has the chore</option>
                         {persons.map(p => <option key={p.entity_id} value={p.entity_id}>{p.name}</option>)}
@@ -347,29 +328,30 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                       <button
                         type="button"
                         onClick={() => setForm(f => ({ ...f, subtasks: f.subtasks.filter((_, j) => j !== i) }))}
-                        aria-label={`Remove task ${i + 1}`}
-                        className="px-2 text-gray-400 hover:text-red-400"
+                        aria-label={`Remove part ${i + 1}`}
+                        className="btn-plain w-11 !text-gray-400"
                       >✕</button>
                     </div>
                   ))}
                 </div>
                 {form.subtasks.length < 20 && (
                   <button type="button" onClick={addSubtask}
-                    className="mt-2 px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">
-                    Add task
+                    className="btn-quiet mt-2">
+                    Add a part
                   </button>
                 )}
                 {form.subtasks.length > 0 && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Done pays the XP. Each task ticked by somebody else pays them an even share.
+                  <p className="mt-2 text-sm text-gray-400">
+                    Whoever presses Done gets the XP. A part ticked by somebody else gives them an even share.
                   </p>
                 )}
               </fieldset>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-xs text-gray-400">Difficulty</label>
+                  <label className="label" htmlFor="chore-difficulty">Difficulty</label>
                   <select
+                    id="chore-difficulty"
                     value={form.difficulty}
                     onChange={e => {
                       const diff = e.target.value;
@@ -381,55 +363,59 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                         ...(!xpTouched && { xp_reward: DIFFICULTY_XP[diff] }),
                       }));
                     }}
-                    className="w-full bg-gray-700 rounded px-2 py-2"
+                    className="field"
                   >
-                    <option value="easy">❤️ (5 XP)</option>
-                    <option value="medium">💖💖 (10 XP)</option>
-                    <option value="hard">❤️‍🔥❤️‍🔥❤️‍🔥 (20 XP)</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-400">Category</label>
+                  <label className="label" htmlFor="chore-category">Category</label>
                   <select
+                    id="chore-category"
                     value={form.category}
                     onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
-                    className="w-full bg-gray-700 rounded px-2 py-2"
+                    className="field"
                   >
-                    <option value="dishes">🍽 Dishes</option>
-                    <option value="laundry">👕 Laundry</option>
-                    <option value="cleaning">🧹 Cleaning</option>
-                    <option value="trash">🗑 Trash</option>
-                    <option value="cooking">🍳 Cooking</option>
-                    <option value="upkeep">🔧 Upkeep</option>
-                    <option value="other">📦 Other</option>
+                    <option value="dishes">Dishes</option>
+                    <option value="laundry">Laundry</option>
+                    <option value="cleaning">Cleaning</option>
+                    <option value="trash">Trash</option>
+                    <option value="cooking">Cooking</option>
+                    <option value="upkeep">Upkeep</option>
+                    <option value="other">Other</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-400">XP Reward</label>
+                  <label className="label" htmlFor="chore-xp">XP</label>
                   <input
+                    id="chore-xp"
                     type="number" min="1" value={form.xp_reward}
                     onChange={e => { setXpTouched(true); setForm(f => ({ ...f, xp_reward: e.target.value })); }}
-                    className="w-full bg-gray-700 rounded px-2 py-2"
+                    className="field"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs text-gray-400">Est. min</label>
+                <label className="label" htmlFor="chore-est">Minutes it takes</label>
                 <input
+                  id="chore-est"
                   type="number" min="1" value={form.estimated_minutes}
                   onChange={e => setForm(f => ({ ...f, estimated_minutes: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-2 py-2"
+                  className="field"
                   placeholder="15"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-gray-400">Schedule</label>
+                <label className="label" htmlFor="chore-schedule">Schedule</label>
                 <select
+                  id="chore-schedule"
                   value={form.recurrence}
                   onChange={e => setForm(f => ({ ...f, recurrence: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-3 py-2"
+                  className="field"
                 >
                   {recurrenceOptions(form.recurrence).map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>
@@ -438,24 +424,25 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
               </div>
 
               <div>
-                <label className="text-xs text-gray-400">Assignment Mode</label>
+                <label className="label" htmlFor="chore-assignment">Who does it</label>
                 <select
+                  id="chore-assignment"
                   value={form.assignment_mode}
                   onChange={e => setForm(f => ({ ...f, assignment_mode: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-3 py-2"
+                  className="field"
                 >
-                  <option value="manual">Manual</option>
-                  <option value="rotation">Rotation</option>
-                  <option value="claim">Claim (anyone can grab)</option>
+                  <option value="manual">I assign it</option>
+                  <option value="rotation">Take turns</option>
+                  <option value="claim">Whoever claims it</option>
                 </select>
               </div>
 
               {form.assignment_mode === 'rotation' && persons.length > 0 && (
                 <div>
-                  <label className="text-xs text-gray-400">Rotation Order</label>
+                  <span className="label">Whose turn, in this order</span>
                   <div className="space-y-1 mt-1">
                     {persons.map(p => (
-                      <label key={p.entity_id} className="flex items-center gap-2 text-sm">
+                      <label key={p.entity_id} className="flex min-h-[44px] items-center gap-3">
                         <input
                           type="checkbox"
                           checked={form.rotation_order.includes(p.entity_id)}
@@ -467,7 +454,7 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
                                 : f.rotation_order.filter(id => id !== p.entity_id),
                             }));
                           }}
-                          className="rounded"
+                          className="h-6 w-6 accent-candle"
                         />
                         {p.name}
                       </label>
@@ -477,116 +464,71 @@ export default function ChoreList({ persons, activePerson, addToast, onQuickDone
               )}
 
               <div>
-                <label className="text-xs text-gray-400">Follow-up chore <span className="text-gray-600">(optional)</span></label>
-                <select
+                <label className="label" htmlFor="chore-followup">What comes after it</label>
+                <select id="chore-followup"
                   value={form.followup_chore_id}
                   onChange={e => setForm(f => ({ ...f, followup_chore_id: e.target.value }))}
-                  className="w-full bg-gray-700 rounded px-3 py-2"
+                  className="field"
                 >
-                  <option value="">— None —</option>
+                  <option value="">Nothing</option>
                   {chores
                     .filter(c => c.active && c.id !== editId)
                     .map(c => (
-                      <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
+                      <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                 </select>
                 {form.followup_chore_id && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    When this chore is completed, the follow-up appears right away as claimable, due the next day.
+                  <p className="mt-2 text-sm text-gray-400">
+                    It turns up as soon as this one is done, up for grabs and due the next day.
                   </p>
                 )}
               </div>
 
-              <div className="flex gap-2 pt-2">
-                <button type="submit"
-                  disabled={saving}
-                  className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-medium disabled:opacity-50">
-                  {editId ? 'Update' : 'Create'}
-                </button>
-                <button type="button" onClick={resetForm}
-                  className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg">
-                  Cancel
-                </button>
-              </div>
+              <button type="submit" disabled={saving} className="btn-main w-full">{editId ? 'Save' : 'Add chore'}</button>
             </form>
-          </div>
-        </div>
+        </Dialog>
       )}
 
-      {/* Assign modal */}
       {assignChore && (
-        <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-4"
-             onClick={() => setAssignChore(null)}>
-          <div className="bg-gray-800 rounded-xl p-5 w-full max-w-sm"
-               onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-1">Assign Chore</h3>
-            <p className="text-sm text-gray-400 mb-4">{assignChore.icon} {assignChore.name}</p>
-            <form onSubmit={handleAssign} className="space-y-3">
-              <div>
-                <label className="text-xs text-gray-400">Assign to</label>
-                <select
-                  value={assignForm.person_id}
-                  onChange={e => setAssignForm(f => ({ ...f, person_id: e.target.value }))}
-                  required
-                  className="w-full bg-gray-700 rounded px-3 py-2 mt-1"
-                >
-                  {persons.map(p => (
-                    <option key={p.entity_id} value={p.entity_id}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">Due date</label>
-                <input
-                  type="date"
-                  value={assignForm.due_date}
-                  onChange={e => setAssignForm(f => ({ ...f, due_date: e.target.value }))}
-                  required
-                  className="w-full bg-gray-700 rounded px-3 py-2 mt-1"
-                />
-              </div>
-              <div className="flex gap-2 pt-1">
-                <button type="submit"
-                  className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg font-medium">
-                  Assign
-                </button>
-                <button type="button" onClick={() => setAssignChore(null)}
-                  className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg">
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
+        <Dialog title={`Assign ${assignChore.name}`} onClose={() => setAssignChore(null)}>
+          <form onSubmit={handleAssign} className="space-y-4">
+            <label className="block">
+              <span className="label">Who</span>
+              <select value={assignForm.person_id} required className="field"
+                      onChange={e => setAssignForm(f => ({ ...f, person_id: e.target.value }))}>
+                {persons.map(p => <option key={p.entity_id} value={p.entity_id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="label">When</span>
+              <input type="date" value={assignForm.due_date} required className="field"
+                     onChange={e => setAssignForm(f => ({ ...f, due_date: e.target.value }))} />
+            </label>
+            <button type="submit" className="btn-main w-full">Assign</button>
+          </form>
+        </Dialog>
+      )}
+
+      {loaded && chores.length === 0 && (
+        <div className="py-16 text-center">
+          <Art name="list" size={112} className="mx-auto" />
+          <p className="mt-4 text-lg text-gray-300">No chores yet. Add the first one and your pets get something to cheer for.</p>
         </div>
       )}
 
-      {/* Chore list – grouped by category, sorted by XP, follow-ups nested */}
-      {chores.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">
-          <div className="text-4xl mb-2">📋</div>
-          <p>No chores yet. Create your first one!</p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {CATEGORY_ORDER.map(cat => {
-            const catChores = groupedChores[cat];
-            if (!catChores || catChores.length === 0) return null;
-            return (
-              <div key={cat}>
-                <div className="flex items-center gap-2 mb-2 px-1">
-                  <span>{CATEGORY_META[cat].icon}</span>
-                  <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest">
-                    {CATEGORY_META[cat].label}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {catChores.map(c => renderChoreCard(c, 0))}
-                </div>
-              </div>
-            );
-          })}
+      {used.length > 1 && (
+        <div className="strip -mx-4 mt-4 px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          {filter('all', 'home', 'All')}
+          {used.map(cat => filter(cat, CATEGORY_META[cat].art, CATEGORY_META[cat].label))}
         </div>
       )}
+
+      {used.filter(cat => !used.includes(category) || cat === category).map(cat => (
+        <section key={cat} className="mt-7">
+          <h2 className="text-xl font-bold">{CATEGORY_META[cat].label}</h2>
+          <ul>{groupedChores[cat].map(c => choreRow(c))}</ul>
+        </section>
+      ))}
     </div>
   );
 }

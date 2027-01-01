@@ -1,53 +1,44 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as api from './api';
-import Dashboard from './components/Dashboard';
-import ChoreList from './components/ChoreList';
-import MyChores from './components/MyChores';
-import Leaderboard from './components/Leaderboard';
-import Stats from './components/Stats';
-import Achievements from './components/Achievements';
-import Settings from './components/Settings';
+import Today from './components/Today';
 import HouseholdOverview from './components/HouseholdOverview';
+import ChoreList from './components/ChoreList';
 import Pet from './components/Pet';
+import Scores from './components/Scores';
+import Settings from './components/Settings';
+import Art from './components/Art';
+import { ConfirmProvider } from './components/Dialog';
+import PersonPickerModal from './components/PersonPickerModal';
 import { GameEffectsProvider, useGameEffects } from './components/effects/GameEffects';
 import WhatsNewModal from './components/WhatsNewModal';
 
-const PERSONAL_TABS = [
-  { id: 'dashboard', icon: '🏠', label: 'Dashboard' },
-  { id: 'chores',    icon: '📋', label: 'Chores' },
-  { id: 'my',        icon: '✅', label: 'My Chores' },
-  { id: 'pet',       icon: '🐾', label: 'Pet' },
-  { id: 'leader',    icon: '🏆', label: 'Leaderboard' },
-  { id: 'stats',     icon: '📊', label: 'Stats' },
-  { id: 'badges',    icon: '🎖️', label: 'Achievements' },
-  { id: 'settings',  icon: '⚙️', label: 'Settings' },
-];
-
-const HOUSEHOLD_TABS = [
-  { id: 'overview',  icon: '🏡', label: 'Overview' },
-  { id: 'chores',    icon: '📋', label: 'Chores' },
-  { id: 'pet',       icon: '🐾', label: 'Pet' },
-  { id: 'leader',    icon: '🏆', label: 'Leaderboard' },
-  { id: 'stats',     icon: '📊', label: 'Stats' },
-  { id: 'badges',    icon: '🎖️', label: 'Achievements' },
-  { id: 'settings',  icon: '⚙️', label: 'Settings' },
+const TABS = [
+  { id: 'today',    art: 'home',   label: 'Today' },
+  { id: 'chores',   art: 'list',   label: 'Chores' },
+  { id: 'pets',     art: 'axo',    label: 'Pets' },
+  { id: 'scores',   art: 'trophy', label: 'Scores' },
+  { id: 'settings', art: 'gear',   label: 'Settings' },
 ];
 
 function Toasts({ toasts, onDismiss }) {
+  const ref = useRef(null);
+  // Shown again for each new toast, so it lies over a dialog that opened in between
+  useEffect(() => {
+    const el = ref.current;
+    if (!toasts.length || !el.showPopover) return;
+    if (el.matches(':popover-open')) el.hidePopover();
+    el.showPopover();
+  }, [toasts.length]);
   return (
-    <div className="fixed top-4 right-4 z-50 space-y-2 max-w-sm">
+    <div ref={ref} popover="manual" role="status"
+         className={`fixed inset-auto bottom-24 left-1/2 z-50 m-0 w-max max-w-[92vw] -translate-x-1/2 space-y-2
+                     border-0 bg-transparent p-0 text-gray-100 lg:bottom-6 ${toasts.length ? '' : 'pointer-events-none'}`}>
       {toasts.map(t => (
-        <div
-          key={t.id}
-          onClick={() => onDismiss(t.id)}
-          className={`px-4 py-3 rounded-lg shadow-lg cursor-pointer text-sm animate-slide-up ${
-            t.type === 'error'   ? 'bg-red-600' :
-            t.type === 'success' ? 'bg-emerald-600' :
-            'bg-gray-700'
-          }`}
-        >
+        <button key={t.id} type="button" onClick={() => onDismiss(t.id)}
+                className={`mx-auto block rounded-xl px-4 py-3 text-left font-semibold ${
+                  t.type === 'error' ? 'bg-[#d8432f] text-white' : 'bg-gray-100 text-ember-ink'}`}>
           {t.message}
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -71,32 +62,33 @@ function MonthEndChecker({ activePerson }) {
   return null;
 }
 
+function Splash({ art, children }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center text-lg text-gray-300">
+      <Art name={art} size={112} />
+      <p>{children}</p>
+    </div>
+  );
+}
+
 export default function App() {
-  const [tab, setTab] = useState('dashboard');
+  const [tab, setTab] = useState('today');
   const [ready, setReady] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [attempt, setAttempt] = useState(0);
-  const [persons, setPersons] = useState([]);
-  const [activePerson, setActivePerson] = useState(null);
-  const [autoDetected, setAutoDetected] = useState(false);
-  const [isHouseholdMode, setIsHouseholdMode] = useState(false);
+  const [persons, setPersons] = useState(null); // null until we know who is here
+  const [activePerson, setActivePerson] = useState(null); // null is the shared household view
+  const [picking, setPicking] = useState(false);
   const [toasts, setToasts] = useState([]);
-  const [pendingQuickDone, setPendingQuickDone] = useState(null);
-  const pickerRef = useRef(null);
+  const toastId = useRef(0);
 
   const addToast = useCallback((message, type = 'info') => {
-    const id = Date.now();
+    const id = ++toastId.current;
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4000);
   }, []);
 
   const dismissToast = useCallback((id) => {
     setToasts(prev => prev.filter(t => t.id !== id));
-  }, []);
-
-  const handleQuickDone = useCallback((chore, sourceCoords) => {
-    setPendingQuickDone({ chore, sourceCoords });
-    setTab('dashboard');
   }, []);
 
   // Health check with retry
@@ -106,7 +98,6 @@ export default function App() {
     const check = async () => {
       while (!cancelled && tries < 60) {
         tries++;
-        setAttempt(tries);
         try {
           await api.getHealth();
           if (!cancelled) { setReady(true); setChecking(false); }
@@ -121,196 +112,71 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  const [showPersonPicker, setShowPersonPicker] = useState(false);
-
-  // Close person picker on outside click
-  useEffect(() => {
-    if (!showPersonPicker) return;
-    const handler = (e) => { if (pickerRef.current && !pickerRef.current.contains(e.target)) setShowPersonPicker(false); };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showPersonPicker]);
-
-  // Load persons once ready, then auto-detect active person
+  // Load persons once ready, then find out who this is. Nobody means a shared screen.
   useEffect(() => {
     if (!ready) return;
-    api.getPersons().then(async p => {
-      setPersons(p);
-      if (p.length === 0) return;
-      try {
-        const me = await api.getMe();
-        if (me && p.some(person => person.entity_id === me.entity_id)) {
-          setActivePerson(me.entity_id);
-          setAutoDetected(true);
-          setIsHouseholdMode(false);
-        } else {
-          // No HA user matched — household/shared device mode
-          setIsHouseholdMode(true);
-          setActivePerson(null);
-          setAutoDetected(false);
-          setTab('overview');
-        }
-      } catch {
-        setIsHouseholdMode(true);
-        setActivePerson(null);
-        setAutoDetected(false);
-        setTab('overview');
-      }
-    }).catch(() => {});
+    (async () => {
+      const [people, me] = await Promise.all([
+        api.getPersons().catch(() => []),
+        api.getMe().catch(() => null),
+      ]);
+      if (me && people.some(p => p.entity_id === me.entity_id)) setActivePerson(me.entity_id);
+      setPersons(people);
+    })();
   }, [ready]);
 
-  if (checking) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
-        <div className="text-center">
-          <div className="text-5xl mb-4 animate-bounce">🧹</div>
-          <p className="text-gray-400">Connecting to Chores API... (attempt {attempt})</p>
-        </div>
-      </div>
-    );
-  }
+  const openTab = (id) => { setTab(id); window.scrollTo(0, 0); };
 
-  if (!ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
-        <div className="text-center">
-          <div className="text-5xl mb-4">❌</div>
-          <p className="text-red-400">Could not connect to Chores API</p>
-        </div>
-      </div>
-    );
-  }
+  if (!checking && !ready) return <Splash art="lock">Can’t reach the Chores add-on. Check that it is running, then reload.</Splash>;
+  if (!persons) return <Splash art="home">Lighting the fire…</Splash>;
 
-  const renderTab = () => {
-    switch (tab) {
-      case 'overview':
-        return (
-          <HouseholdOverview
-            persons={persons}
-            addToast={addToast}
-            onSelectPerson={(id) => { setActivePerson(id); setAutoDetected(false); setTab('dashboard'); }}
-          />
-        );
-      case 'dashboard':
-        return <Dashboard activePerson={activePerson} persons={persons} addToast={addToast}
-                          pendingQuickDone={pendingQuickDone}
-                          onClearQuickDone={() => setPendingQuickDone(null)} />;
-      case 'chores':
-        return <ChoreList persons={persons} activePerson={activePerson} addToast={addToast}
-                          onQuickDone={handleQuickDone} />;
-      case 'my':
-        return <MyChores activePerson={activePerson} persons={persons} addToast={addToast} />;
-      case 'pet':
-        return <Pet activePerson={activePerson} persons={persons} isHouseholdMode={isHouseholdMode && !activePerson} setActivePerson={setActivePerson} />;
-      case 'leader':
-        return <Leaderboard persons={persons} />;
-      case 'stats':
-        return <Stats persons={persons} />;
-      case 'badges':
-        return <Achievements activePerson={activePerson} persons={persons} />;
-      case 'settings':
-        return <Settings persons={persons} activePerson={activePerson}
-                         setActivePerson={(id) => { setActivePerson(id); setAutoDetected(false); }}
-                         addToast={addToast}
-                         onPersonsChange={() => api.getPersons().then(setPersons)} />;
-      default:
-        return null;
-    }
-  };
-
-  // Active tab set: show household tabs when no person is selected in household mode
-  const TABS = (isHouseholdMode && !activePerson) ? HOUSEHOLD_TABS : PERSONAL_TABS;
+  const shared = { persons, activePerson, addToast };
+  const switchPerson = () => setPicking(true);
 
   return (
-    <GameEffectsProvider>
-      <MonthEndChecker activePerson={activePerson} />
-      <WhatsNewModal />
-      <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col lg:flex-row">
+    <ConfirmProvider>
+      <GameEffectsProvider>
+        <MonthEndChecker activePerson={activePerson} />
+        <WhatsNewModal />
         <Toasts toasts={toasts} onDismiss={dismissToast} />
 
-      {/* Sidebar nav — visible on lg screens as left rail */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-gray-800 border-t border-gray-700 flex justify-around py-2
-                      lg:top-0 lg:bottom-0 lg:right-auto lg:w-20 lg:flex-col lg:justify-start lg:pt-16 lg:border-t-0 lg:border-r lg:border-gray-700 lg:gap-1">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`flex flex-col items-center gap-0.5 px-2 py-1 transition-all
-                        lg:w-full lg:py-3 lg:px-0 lg:rounded-none
-                        ${tab === t.id
-                          ? 'grayscale-0 opacity-100 text-brand-orange'
-                          : 'grayscale opacity-50 text-gray-400 hover:opacity-75'
-                        }`}
-          >
-            <span className="text-2xl lg:text-2xl">{t.icon}</span>
-            <span className="hidden sm:block text-xs lg:block lg:text-[10px]">{t.label}</span>
-          </button>
-        ))}
-      </nav>
-
-      {/* Right-side content area */}
-      <div className="flex-1 flex flex-col lg:ml-20 min-w-0">
-        {/* Header */}
-        <header className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between relative">
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            🧹 <span>Chores</span>
-          </h1>
-
-          {/* Household mode — no person active */}
-          {isHouseholdMode && !activePerson && (
-            <span className="text-sm text-gray-400 bg-gray-700 px-2 py-1 rounded">
-              🏡 Household
-            </span>
+        <main className="min-h-screen pb-[calc(78px+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[92px]">
+          {tab === 'today' && (activePerson
+            ? <Today key={activePerson} {...shared} onSwitchPerson={switchPerson} />
+            : <HouseholdOverview {...shared} onSelectPerson={setActivePerson} />)}
+          {tab === 'chores' && <ChoreList {...shared} />}
+          {tab === 'pets' && <Pet {...shared} />}
+          {tab === 'scores' && <Scores {...shared} />}
+          {tab === 'settings' && (
+            <Settings {...shared} setActivePerson={setActivePerson}
+                      onPersonsChange={() => api.getPersons().then(setPersons)} />
           )}
-
-          {/* Person picker (personal mode or household mode with a person selected) */}
-          {activePerson && (
-            <div className="relative" ref={pickerRef}>
-              <button
-                onClick={() => setShowPersonPicker(v => !v)}
-                className="flex items-center gap-1.5 hover:bg-gray-700 rounded px-2 py-1 transition-colors"
-                title={autoDetected ? "Auto-detected from your HA login" : "Tap to switch profile"}
-              >
-                <span className="text-sm text-gray-300">
-                  {persons.find(p => p.entity_id === activePerson)?.name || ''}
-                </span>
-                {autoDetected
-                  ? <span className="text-xs bg-brand-orange text-white px-1.5 py-0.5 rounded">you</span>
-                  : <span className="text-xs bg-amber-800/60 text-amber-400 px-1.5 py-0.5 rounded" title="Could not auto-detect your profile — tap to select">▾</span>
-                }
-              </button>
-              {showPersonPicker && (
-                <div className="absolute right-0 top-full mt-1 bg-gray-700 border border-gray-600 rounded shadow-lg z-50 min-w-40">
-                  <button
-                    onClick={() => { setActivePerson(null); setIsHouseholdMode(true); setTab('overview'); setShowPersonPicker(false); }}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-gray-600 transition-colors text-blue-300 border-b border-gray-600"
-                  >
-                    🏡 Household Overview
-                  </button>
-                  {persons.map(p => (
-                    <button
-                      key={p.entity_id}
-                      onClick={() => { setActivePerson(p.entity_id); setAutoDetected(false); setShowPersonPicker(false); }}
-                      className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-600 transition-colors ${p.entity_id === activePerson ? 'text-amber-400 font-semibold' : 'text-gray-200'}`}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </header>
-
-        {/* Content */}
-        <main
-          className="flex-1 overflow-auto p-4 pb-20 lg:pb-6"
-          style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
-        >
-          {renderTab()}
         </main>
-      </div>
-    </div>
-    </GameEffectsProvider>
+
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bg-gray-800 px-1.5
+                                          pb-[env(safe-area-inset-bottom)]
+                                          lg:inset-y-0 lg:right-auto lg:flex lg:w-[92px] lg:flex-col lg:gap-1.5 lg:px-2 lg:py-5">
+          {TABS.map(t => (
+            <button key={t.id} type="button" onClick={() => openTab(t.id)}
+                    aria-current={tab === t.id ? 'page' : undefined}
+                    data-today-tab={t.id === 'today' || undefined}
+                    className={`flex h-[78px] flex-col items-center justify-center gap-1 rounded-2xl text-xs lg:text-[13px] ${
+                      tab === t.id ? 'font-bold text-candle lg:bg-gray-700' : 'text-gray-400 hover:text-gray-100'}`}>
+              <Art name={t.art} size={34} />
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        {picking && (
+          <PersonPickerModal
+            title="Who is this?" persons={persons} current={activePerson}
+            onSelect={id => { setActivePerson(id); setPicking(false); }}
+            onHousehold={() => { setActivePerson(null); setPicking(false); }}
+            onCancel={() => setPicking(false)}
+          />
+        )}
+      </GameEffectsProvider>
+    </ConfirmProvider>
   );
 }

@@ -240,3 +240,27 @@ def test_undo_refuses_snapshot_without_after_state(client, tmp_db):
     assert [ci["can_undo"] for ci in listed if ci["id"] == inst] == [False]
     resp = client.post(f"/api/assignments/{inst}/undo", json={})
     assert resp.status_code == 400 and "older version" in resp.json()["detail"]
+
+
+def test_undoing_the_last_blow_brings_the_boss_back(client, tmp_db):
+    """The coins, the item and the news go; the boss and the news of its arrival come back."""
+    import bosses
+    tmp_db.execute("INSERT INTO persons (entity_id, name) VALUES ('person.b', 'B')")
+    chore = client.post("/api/chores/", json={"name": "Wash", "category": "laundry"}).json()
+    inst = tmp_db.execute(
+        "INSERT INTO chore_instances (chore_id, due_date, status, assigned_to) VALUES (?, ?, 'overdue', 'person.a')",
+        (chore["id"], (date.today() - timedelta(days=8)).isoformat()),
+    ).lastrowid
+    tmp_db.commit()
+    assert bosses.arrive(tmp_db)
+    tables = ("boss_events", "boss_objectives", "person_cosmetics", "pending_celebrations", "persons")
+    read = lambda: {t: [tuple(r) for r in tmp_db.execute(f"SELECT * FROM {t} ORDER BY 1, 2")] for t in tables}
+    before = read()
+
+    won = client.post(f"/api/assignments/{inst}/complete", json={"completed_by": "person.a", "shown_in_app": True}).json()
+    assert won["boss_defeated"]["reward"]["id"] == "hat_basket"
+    assert client.get("/api/bosses/active").json() is None
+
+    assert client.post(f"/api/assignments/{inst}/undo", json={}).status_code == 200
+    assert read() == before
+    assert client.get("/api/bosses/active").json()["name"] == "Laundry Ogre"

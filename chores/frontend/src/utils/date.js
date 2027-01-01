@@ -45,3 +45,23 @@ export function formatDateTime(value) {
 export function localISODate(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00Z`) - Date.parse(`${from}T00:00Z`)) / 86400000);
+
+/** When something is due, in words, seen from `today`; both are `YYYY-MM-DD`. */
+export function dueText(due, today = localISODate(), now = 'Today') {
+  const days = daysBetween(today, due);
+  if (days === -1) return 'Overdue since yesterday';
+  if (days < 0) return `Overdue by ${-days} days`;
+  if (days === 0) return now;
+  if (days === 1) return 'Tomorrow';
+  if (days < 7) return new Date(`${due}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' });
+  return formatDate(due);
+}
+
+/** `3 days left`, counting the last day, which is `YYYY-MM-DD`. */
+export function daysLeft(end, today = localISODate()) {
+  const days = daysBetween(today, end);
+  if (days <= 0) return 'Last day';
+  return days === 1 ? '1 day left' : `${days} days left`;
+}

@@ -1,9 +1,10 @@
 """Chores – Seasonal boss event endpoints (v0.5.0)."""
 
 from __future__ import annotations
+from datetime import date
 from typing import Optional
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import bosses
 from database import get_connection
@@ -21,22 +22,22 @@ class BossCreate(BaseModel):
     name: str
     description: str = ""
     icon: str = "👹"
-    start_date: str
-    end_date: str
+    start_date: date
+    end_date: date
     reward_cosmetic_id: Optional[str] = None
     reward_badge_id: Optional[str] = None
-    objectives: list[ObjectiveSpec] = []
+    objectives: list[ObjectiveSpec] = Field(min_length=1)
 
 
 class BossUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     icon: Optional[str] = None
-    start_date: Optional[str] = None
-    end_date: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
     reward_cosmetic_id: Optional[str] = None
     reward_badge_id: Optional[str] = None
-    objectives: Optional[list[ObjectiveSpec]] = None  # if provided, replaces existing objectives
+    objectives: Optional[list[ObjectiveSpec]] = Field(None, min_length=1)  # if provided, replaces existing objectives
 
 
 @router.get("/active")
@@ -69,12 +70,22 @@ def _insert_objectives(conn, boss_id: int, objs: list[ObjectiveSpec]):
     conn.commit()
 
 
+def _check_dates(conn, start: str, end: str, boss_id: int = 0):
+    if start > end:
+        raise HTTPException(422, "start_date must be <= end_date")
+    if conn.execute(
+        """SELECT 1 FROM boss_events WHERE status IN ('upcoming', 'active')
+           AND start_date <= ? AND end_date >= ? AND id != ?""",
+        (end, start, boss_id),
+    ).fetchone():
+        raise HTTPException(409, "There is already a boss in those days")
+
+
 @router.post("/", status_code=201)
 def create_boss(body: BossCreate):
     """Admin: create a new boss event with its objectives."""
-    if body.start_date > body.end_date:
-        raise HTTPException(422, "start_date must be <= end_date")
     conn = get_connection()
+    _check_dates(conn, str(body.start_date), str(body.end_date))
     # Validate referenced chores exist
     for o in body.objectives:
         chore = conn.execute(
@@ -92,8 +103,8 @@ def create_boss(body: BossCreate):
             body.name,
             body.description,
             body.icon,
-            body.start_date,
-            body.end_date,
+            str(body.start_date),
+            str(body.end_date),
             body.reward_cosmetic_id,
             body.reward_badge_id,
         ),
@@ -112,10 +123,12 @@ def update_boss(boss_id: int, body: BossUpdate):
     """Admin: edit a boss event. If objectives are provided, they replace existing ones."""
     conn = get_connection()
     existing = conn.execute(
-        "SELECT id FROM boss_events WHERE id = ?", (boss_id,)
+        "SELECT start_date, end_date FROM boss_events WHERE id = ?", (boss_id,)
     ).fetchone()
     if not existing:
         raise HTTPException(404, "Boss not found")
+    if body.start_date or body.end_date:
+        _check_dates(conn, str(body.start_date or existing["start_date"]), str(body.end_date or existing["end_date"]), boss_id)
 
     fields = []
     params = []
@@ -124,7 +137,7 @@ def update_boss(boss_id: int, body: BossUpdate):
         v = getattr(body, col)
         if v is not None:
             fields.append(f"{col} = ?")
-            params.append(v)
+            params.append(str(v))
     if fields:
         params.append(boss_id)
         conn.execute(f"UPDATE boss_events SET {', '.join(fields)} WHERE id = ?", params)
@@ -141,11 +154,13 @@ def update_boss(boss_id: int, body: BossUpdate):
 def cancel_boss(boss_id: int):
     """Admin: cancel a boss event (transitions to expired). Returns 404 if not found."""
     conn = get_connection()
-    cursor = conn.execute(
-        "UPDATE boss_events SET status = 'expired' WHERE id = ? AND status IN ('upcoming', 'active')",
-        (boss_id,),
-    )
+    # Ends today, so the quiet weeks after it count from now; one that never came leaves no trace
+    gone = conn.execute("DELETE FROM boss_events WHERE id = ? AND status = 'upcoming'", (boss_id,)).rowcount or conn.execute(
+        "UPDATE boss_events SET status = 'expired', end_date = MIN(end_date, ?) WHERE id = ? AND status = 'active'",
+        (date.today().isoformat(), boss_id),
+    ).rowcount
+    bosses.forget_arrival(conn, boss_id)
     conn.commit()
-    if cursor.rowcount == 0:
+    if not gone:
         raise HTTPException(404, "No upcoming/active boss with that id")
     return {"cancelled": boss_id}

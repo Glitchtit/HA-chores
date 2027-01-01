@@ -1,3 +1,19 @@
+## 0.22.0
+
+- A new look, built around the cabin. It is now the first thing you see on Today, with your pets in it, the whole room also on a phone, and a pile for every kind of overdue chore
+- Over 115 new pixel-art pictures for chores, badges, quests and power-ups. Pick a picture when you add a chore, or keep using any emoji
+- Five tabs instead of eight: Today, Chores, Pets, Scores and Settings. My Chores is part of Today: what you have done, Undo, Skip and what is coming up. The leaderboard, stats and achievements are in Scores
+- Bosses now appear by themselves, when a chore is a week overdue or three chores are three days overdue. The type of the most overdue chore decides which of seven bosses moves in: Dishzilla, Laundry Ogre, Dust Yeti, Trash Titan, Old Cauldron, Rust Golem or Moss Golem
+- A boss takes over the cabin for a week. Its health is the overdue chores, and every one you do is a hit: the pets fight with spoons, dusters and brooms, and the boss gets hurt, roars and goes down. Beat it and everyone gets 30 coins and a hat or background for their pet. Then no boss comes for two weeks
+- Everyone in the household sees when a boss moves in, is beaten or leaves, also when they were not there. A notification tells you when one moves in; turn it off in Settings
+- Press Done and the chore flies into the cabin. The confetti, glowing borders and shimmer are gone; levels, badges and a beaten boss still get a screen of their own, and several at once share one page
+- A chore you did for somebody else is now in your own history too, with Undo
+- On a shared screen you can now mark a chore done and say who did it
+- Done no longer asks when you finished another chore within the hour. Undo is there if you tapped the wrong one
+- Pets and piles always stand somewhere that makes sense: on the floor, and pets also on the windowsill, in their bed or up in the loft. Moving them by hand is gone
+- A nameplate hangs on the cabin wall for as long as it is equipped, so there is nothing to place any more
+- Works better with a keyboard and a screen reader, and follows your device's reduced motion setting
+
 ## 0.21.3
 
 - Sharing a chore's smaller tasks no longer pays out more XP than the chore is worth
