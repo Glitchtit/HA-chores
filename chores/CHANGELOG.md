@@ -1,3 +1,7 @@
+## 0.23.2
+
+- Hats sit lower on the sleeping blue mythic pet
+
 ## 0.23.1
 
 - The 12 older effects are redrawn in the style of the new ones: sparkles, hearts, fire, snow, leaves, petals, lightning, music, bubbles, paws, rainbows and stardust
