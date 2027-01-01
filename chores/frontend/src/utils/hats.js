@@ -56,7 +56,7 @@ export const HATS = {
   hat_strawberry:   [0.5, 0.7, 0.68],
   hat_cake:         [0.49, 0.76, 0.84],
   hat_duck:         [0.5, 0.9, 1.4],
-  hat_headphones:   [0.5, 0.25, 0.6],
+  hat_headphones:   [0.5, 0.345, 0.64],
   hat_antlers:      [0.5, 0.52, 0.54],
   hat_dragon:       [0.5, 0.52, 0.58],
   hat_ice:          [0.505, 0.68, 0.72],
