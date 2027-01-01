@@ -1,3 +1,7 @@
+## 0.22.1
+
+- The stray white star in the corner of 29 cabin pictures is gone
+
 ## 0.22.0
 
 - A new look, built around the cabin. It is now the first thing you see on Today, with your pets in it, the whole room also on a phone, and a pile for every kind of overdue chore
