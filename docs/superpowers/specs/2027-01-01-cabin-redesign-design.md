@@ -1,0 +1,39 @@
+# The cabin redesign
+
+Mockups: https://claude.ai/artifact/GBDpwDpTriz1rBe7TgoNgj (round 2, approved 2027-01-01).
+
+## Why
+
+The UI should feel modern, vibrant and made on purpose, with its own graphics. The pixel-art cabin and
+axolotls are the best thing in the app, and everything around them was slate cards and system emoji.
+
+## Approaches
+
+- **A. The cabin is home.** The living room scene opens the app, chores sit in a calm list under it.
+- **B. Axolotl colours.** Flat bright blocks, big sprites. Bright at night, few chores per screen.
+- **C. Quest board.** Wood, parchment, pixel frames, a boss always on top. Furthest from modern.
+
+Picked: A, and in boss weeks C's boss fight takes over the cabin.
+
+## What is decided
+
+- Five tabs: Today, Chores, Pets, Scores, Settings. Today takes in My Chores (skip, undo, coming up);
+  Scores takes in leaderboard, stats and achievements. No feature goes away.
+- One big moment: Done sends the chore flying into the cabin, its mess goes, the pet cheers. Level-ups,
+  badges and boss defeats stay big. Constant glows, shimmer, confetti on every chore go.
+- Work lands on a local branch; nothing is pushed.
+
+## How (our calls)
+
+- Palette: Tailwind's `gray` is remapped to night plum, so screens we do not restructure follow along.
+  Ember `#ff8b3d` for the one main action, candle `#ffd27a` for selection, ice `#8fd6fb` for other people.
+- Type: Gabarito, self-hosted. Sentence case, no tracked capitals.
+- Art: pixel sprites in `src/assets/art/`, looked up by the emoji the database already stores
+  (`utils/art.js`). An emoji without a sprite is shown as it is. No schema, API or integration change.
+- The cabin on Today is the same living scene as on Pets. On a phone it pans sideways.
+- Boss art follows the season of the boss's start date.
+- Native `confirm()` boxes become in-app dialogs.
+
+## Not in scope
+
+Backend, the HA integration, pet behaviour, a light theme, the sibling add-ons.
