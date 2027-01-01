@@ -6,6 +6,7 @@ export default {
   ],
   theme: {
     extend: {
+      screens: { lg: '900px' }, // two columns and the side menu; Home Assistant's own sidebar takes 256px of a laptop
       colors: {
         // Night plum, from the cabin after dark. 900 is the page, 800 a raised surface.
         gray: {

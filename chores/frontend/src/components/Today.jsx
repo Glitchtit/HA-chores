@@ -195,7 +195,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
     ? <BossScene boss={boss}><Hud stats={data?.stats} onSwitchPerson={onSwitchPerson} /></BossScene>
     : boss === null
       ? <Pet sceneOnly activePerson={activePerson} persons={persons}><Hud stats={data?.stats} onSwitchPerson={onSwitchPerson} /></Pet>
-      : <div className="room-frame"><div className="room" /></div>;
+      : <div className="relative"><div className="hud"><Hud stats={data?.stats} onSwitchPerson={onSwitchPerson} /></div><div className="room-frame"><div className="room" /></div></div>;
 
   if (!data) {
     return (
@@ -323,7 +323,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
         {optional.length > 0 && (
           <section>
             <h2 className="text-xl font-bold">You could also</h2>
-            <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4">
+            <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4 lg:grid-cols-[repeat(auto-fill,minmax(100px,1fr))]">
               {optional.map(c => (
                 <button key={c.id} type="button" onClick={e => add(c, e)}
                         className="flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-center text-sm font-semibold leading-tight hover:bg-gray-800">
@@ -343,7 +343,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
           </section>
         )}
       </div>
-      <div className="side space-y-8 px-4 pb-10 lg:px-6 lg:pt-7 [&>section]:max-w-2xl">
+      <div className="side space-y-8 px-4 pb-10 lg:px-0 lg:pb-0 lg:pt-7">
         <DailyQuests personId={activePerson} />
         <ChallengeBanner />
       </div>

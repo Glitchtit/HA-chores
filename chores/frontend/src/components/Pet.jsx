@@ -5,7 +5,7 @@ import { preloadUrls } from '../utils/preload';
 import { hatBox } from '../utils/hats';
 import { placePapers } from '../utils/papers';
 import {
-  actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
+  MESS_SPOTS, PET_SPOTS, actionAnimation, headSide, isMirrored, landmarks, positionOf, shadowAnimation, standingPlace, step, tripMs,
   remembrance,
 } from '../utils/petLife';
 import PetChat from './PetChat';
@@ -336,32 +336,9 @@ function restAnimation(state, celebrating, rhythm) {
 // Sprite sizing class shared by pets and mess piles
 const SPRITE_CLS = 'w-[11.7cqw]';
 
-// Default spots derived from the background image layout.
-const DEFAULT_PET_SPOTS = [
-  { left: 10, top: 78 },   // on the rug
-  { left: 28, top: 75 },   // in front of bookshelf
-  { left: 42, top: 74 },   // center floor (sunlight patch)
-  { left: 56, top: 78 },   // right of center floor
-  { left: 72, top: 72 },   // by the fireplace
-  { left: 85, top: 80 },   // on the pet bed
-  { left: 46, top: 64 },   // at ladder base
-  { left: 18, top: 52 },   // on the windowsill
-  { left: 62, top: 24 },   // up in the loft
-  { left: 78, top: 86 },   // by the water bowl
-  { left: 6,  top: 86 },   // on the floor pillow
-];
-
-const DEFAULT_MESS_SPOTS = [
-  { left: 3,  top: 82 },   // left wall floor
-  { left: 15, top: 60 },   // below the window
-  { left: 30, top: 42 },   // top of bookshelf
-  { left: 48, top: 20 },   // upper ladder / loft rail
-  { left: 86, top: 44 },   // right wall near lantern
-  { left: 92, top: 76 },   // fireplace hearth edge
-  { left: 92, top: 90 },   // bottom-right corner
-  { left: 4,  top: 92 },   // bottom-left corner
-  { left: 80, top: 38 },   // above fireplace mantle
-];
+// Where equipped nameplates hang: the loft rail, mantelpiece, bookshelf and hook rack
+// shortcut: room for five, add spots when a household has more
+const PLATE_SPOTS = [{ left: 82, top: 20 }, { left: 44, top: 20 }, { left: 91, top: 41 }, { left: 42, top: 57 }, { left: 77, top: 28 }];
 
 function shuffle(arr) {
   const a = [...arr];
@@ -504,7 +481,7 @@ function stateFor(pet, celebrating, pettedId) {
 
 /* ── Mess pile (single large image + count badge) ─────────────────────────── */
 
-function MessPile({ category, spot, tagged }) {
+function MessPile({ category, spot }) {
   const src = MESS_IMG[category] || MESS_IMG.other;
   return (
     <div
@@ -517,15 +494,9 @@ function MessPile({ category, spot, tagged }) {
     >
       <img
         src={src}
-        alt=""
+        alt={`Mess: ${CATEGORY_LABEL[category] || CATEGORY_LABEL.other}`}
         className={`${SPRITE_CLS} pixelated`}
       />
-      {tagged && (
-        <span data-keep-clear className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-candle px-2 py-0.5
-                                          text-[13px] font-bold text-ember-ink ${spot.top < 35 ? 'top-full' : 'bottom-full'}`}>
-          {CATEGORY_LABEL[category] || CATEGORY_LABEL.other}
-        </span>
-      )}
     </div>
   );
 }
@@ -764,7 +735,7 @@ function LivingPets({
         style={{
           left: `${spot.left}%`,
           top: `${spot.top}%`,
-          transform: 'translate(-50%, -100%)',
+          transform: `translate(-50%, -${(FEET[pet.stage] ?? 0.9) * 100}%)`, // the feet on the spot, not the picture's edge
           transition: `left ${trip}, top ${trip}`,
           zIndex: Math.round(spot.top / 5), // whoever stands lower is nearer
         }}
@@ -800,8 +771,8 @@ function LivingPets({
           {me.asleep && (
             <span className="absolute -top-1 right-0 text-xs sm:text-base pointer-events-none animate-[pet-snore_3.5s_ease-in-out_infinite]">💤</span>
           )}
-          <div data-keep-clear className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
-                          opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+          <div data-keep-clear className={`absolute ${spot.top > 84 ? 'bottom-full' : 'top-full'} left-1/2 -translate-x-1/2 my-0.5 pointer-events-none
+                          opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity`}>
             <span className="rounded bg-gray-900/80 px-1.5 py-0.5 text-xs text-gray-200 whitespace-nowrap">
               {personName}
             </span>
@@ -817,40 +788,6 @@ function LivingPets({
       </div>
     );
   });
-}
-
-/* ── Edit-mode ghost sprite (draggable) ───────────────────────────────────── */
-
-function Ghost({ spot, type, index, onDragStart }) {
-  const isPet = type === 'pet';
-  const src = isPet ? orangeIdle : messOther;
-  const badge = isPet ? `🐾 ${index + 1}` : `🗑️ ${index + 1}`;
-  const badgeCls = isPet
-    ? 'bg-blue-900/70 text-blue-300'
-    : 'bg-rose-900/70 text-rose-300';
-
-  return (
-    <div
-      className="absolute z-20 cursor-grab active:cursor-grabbing select-none touch-none"
-      style={{
-        left: `${spot.left}%`,
-        top: `${spot.top}%`,
-        transform: 'translate(-50%, -100%)',
-      }}
-      onPointerDown={e => { e.preventDefault(); onDragStart(e, type, index); }}
-    >
-      <div className="relative pointer-events-none">
-        <img
-          src={src}
-          alt=""
-          className={`${SPRITE_CLS} pixelated opacity-40 grayscale`}
-        />
-        <span className={`absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] px-1.5 py-0.5 rounded ${badgeCls}`}>
-          {badge}
-        </span>
-      </div>
-    </div>
-  );
 }
 
 /* ── Household shared summary ─────────────────────────────────────────────── */
@@ -886,7 +823,6 @@ function HouseholdShared({ shared }) {
  * otherwise the whole Pets page. */
 export default function Pet({ activePerson, persons = [], sceneOnly = false, children }) {
   const sceneRef = useRef(null);
-  const frameRef = useRef(null);
 
   const [household, setHousehold] = useState(null);
   // What each pet said when it last did a hobby: { [person_id]: { line, emoji, at } }
@@ -912,13 +848,7 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
   const [viewedPerson, setViewedPerson] = useState(activePerson);
   useEffect(() => { setViewedPerson(activePerson); }, [activePerson]);
 
-  // Spot state: loaded from backend (fixed) or shuffled defaults (random)
-  const [spots, setSpots] = useState(null);        // { pet: [...], mess: [...] }
-
-  // Edit mode
-  const [editMode, setEditMode] = useState(false);
-  const [editDraft, setEditDraft] = useState(null); // working copy during edit
-  const [dragging, setDragging] = useState(null);   // { type: 'pet'|'mess', index }
+  const [spots] = useState(() => ({ pet: shuffle(PET_SPOTS), mess: shuffle(MESS_SPOTS) }));
 
   // Day/night background + rain
   const [isDay, setIsDay] = useState(true);
@@ -930,28 +860,10 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
   const [zoomed, setZoomed] = useState(null); // the painting shown large
   const [jarOpen, setJarOpen] = useState(false);
 
-  // v0.7.0 — placed nameplates (one per household member, visible to all)
-  const [placedNameplates, setPlacedNameplates] = useState([]);
-
   const personsById = useMemo(
     () => new Map(persons.map(p => [p.entity_id, p])),
     [persons],
   );
-
-  // A phone shows part of the room: start where your own pet is, or in the middle
-  const arrived = !!(household && spots);
-  useLayoutEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return undefined;
-    const centre = (at) => { frame.scrollLeft = at - frame.clientWidth / 2; };
-    centre(frame.scrollWidth / 2);
-    // The pets get their places right after this render, before the next frame
-    const raf = requestAnimationFrame(() => {
-      const pet = activePerson && frame.querySelector(`[data-pet="${CSS.escape(activePerson)}"]`);
-      if (pet) centre(pet.offsetLeft);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [subTab, arrived, activePerson]);
 
   /* ── Load sun state (on mount + every 5 min) ───────────────────────────── */
   useEffect(() => {
@@ -968,21 +880,6 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
   useEffect(() => {
     if (preload) preload.split('\n').forEach(src => { const img = new Image(); img.src = src; });
   }, [preload]);
-
-  /* ── Load saved layout (once on mount) ─────────────────────────────────── */
-  useEffect(() => {
-    api.getLayout()
-      .then(saved => {
-        if (saved?.pet_spots?.length && saved?.mess_spots?.length) {
-          setSpots({ pet: shuffle(saved.pet_spots), mess: shuffle(saved.mess_spots) });
-        } else {
-          setSpots({ pet: shuffle(DEFAULT_PET_SPOTS), mess: shuffle(DEFAULT_MESS_SPOTS) });
-        }
-      })
-      .catch(() => {
-        setSpots({ pet: shuffle(DEFAULT_PET_SPOTS), mess: shuffle(DEFAULT_MESS_SPOTS) });
-      });
-  }, []);
 
   /* ── Load household data ───────────────────────────────────────────────── */
   const load = useCallback(async () => {
@@ -1002,80 +899,6 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
     return () => { cancelled = true; clearInterval(id); };
   }, [load]);
 
-  /* ── Load placed nameplates (every 10s + on mount) ─────────────────────── */
-  const loadNameplates = useCallback(async () => {
-    try {
-      const rows = await api.getPlacedNameplates();
-      setPlacedNameplates(rows || []);
-    } catch { /* ignore */ }
-  }, []);
-  useEffect(() => { loadNameplates(); }, [loadNameplates]);
-  useEffect(() => {
-    let cancelled = false;
-    const id = setInterval(() => {
-      if (!cancelled && document.visibilityState === 'visible') loadNameplates();
-    }, 10000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [loadNameplates]);
-
-  /* ── Drag handler for the current user's placed nameplate ──────────────── */
-  const startDragNameplate = useCallback((e, np) => {
-    if (np.person_id !== activePerson) return;
-    e.preventDefault();
-    const sceneEl = sceneRef.current;
-    if (!sceneEl) return;
-    let latest = { ...np };
-    const updatePos = (clientX, clientY) => {
-      const rect = sceneEl.getBoundingClientRect();
-      const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-      const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
-      latest = { ...latest, x, y };
-      // Optimistic local update so the user sees the nameplate follow the cursor
-      setPlacedNameplates((prev) => prev.map((p) =>
-        p.person_id === np.person_id ? { ...p, x, y } : p,
-      ));
-    };
-    const onMove = (ev) => updatePos(ev.clientX, ev.clientY);
-    const onTouchMove = (ev) => {
-      if (ev.touches[0]) { ev.preventDefault(); updatePos(ev.touches[0].clientX, ev.touches[0].clientY); }
-    };
-    const cleanup = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchmove', onTouchMove);
-      document.removeEventListener('touchend', onUp);
-    };
-    const onUp = async () => {
-      cleanup();
-      try {
-        await api.placeNameplate(latest.person_id, latest.cosmetic_id, latest.x, latest.y);
-      } catch (err) {
-        // Revert by reloading from backend
-        loadNameplates();
-      }
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchmove', onTouchMove, { passive: false });
-    document.addEventListener('touchend', onUp);
-  }, [activePerson, loadNameplates]);
-
-  const handlePlaceMyNameplate = useCallback(async () => {
-    const equipped = household?.pets?.find((p) => p.person_id === activePerson)?.equipped?.nameplate;
-    if (!equipped?.id) return;
-    try {
-      await api.placeNameplate(activePerson, equipped.id, 50, 50);
-      loadNameplates();
-    } catch { /* ignore */ }
-  }, [activePerson, household, loadNameplates]);
-
-  const handleRemoveMyNameplate = useCallback(async () => {
-    try {
-      await api.removeNameplate(activePerson);
-      loadNameplates();
-    } catch { /* ignore */ }
-  }, [activePerson, loadNameplates]);
-
   /* ── Chore-completion celebration ──────────────────────────────────────── */
   useEffect(() => {
     const onCompleted = (e) => {
@@ -1091,67 +914,8 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
     return () => window.removeEventListener('chore-completed', onCompleted);
   }, [load]);
 
-  /* ── Drag-and-drop (document-level listeners while dragging) ───────────── */
-  useEffect(() => {
-    if (!dragging) return;
-    const handleMove = (e) => {
-      e.preventDefault();
-      const rect = sceneRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const left = Math.max(2, Math.min(98, ((e.clientX - rect.left) / rect.width) * 100));
-      const top = Math.max(2, Math.min(98, ((e.clientY - rect.top) / rect.height) * 100));
-      setEditDraft(prev => {
-        if (!prev) return prev;
-        const key = dragging.type;
-        const arr = [...prev[key]];
-        arr[dragging.index] = { left: Math.round(left * 10) / 10, top: Math.round(top * 10) / 10 };
-        return { ...prev, [key]: arr };
-      });
-    };
-    const handleUp = () => setDragging(null);
-    document.addEventListener('pointermove', handleMove, { passive: false });
-    document.addEventListener('pointerup', handleUp);
-    return () => {
-      document.removeEventListener('pointermove', handleMove);
-      document.removeEventListener('pointerup', handleUp);
-    };
-  }, [dragging]);
-
-  /* ── Edit mode actions ─────────────────────────────────────────────────── */
-  const enterEdit = () => {
-    if (!spots) return;
-    setEditDraft({ pet: spots.pet.map(s => ({ ...s })), mess: spots.mess.map(s => ({ ...s })) });
-    setEditMode(true);
-  };
-
-  const saveEdit = async () => {
-    if (editDraft) {
-      setSpots(editDraft);
-      try { await api.saveLayout({ pet_spots: editDraft.pet, mess_spots: editDraft.mess }); } catch { /* ok */ }
-    }
-    setEditMode(false);
-    setEditDraft(null);
-    setDragging(null);
-  };
-
-  const cancelEdit = () => {
-    setEditMode(false);
-    setEditDraft(null);
-    setDragging(null);
-  };
-
-  const resetToDefaults = async () => {
-    const fresh = { pet: shuffle(DEFAULT_PET_SPOTS), mess: shuffle(DEFAULT_MESS_SPOTS) };
-    setSpots(fresh);
-    setEditDraft(null);
-    setEditMode(false);
-    setDragging(null);
-    try { await api.deleteLayout(); } catch { /* ok */ }
-  };
-
   /* ── Pet click ─────────────────────────────────────────────────────────── */
   const handlePetClick = (personId) => {
-    if (editMode) return;
     setPettedId(personId);
     setPettedKey(k => k + 1);
     clearTimeout(pettedTimer.current);
@@ -1172,7 +936,6 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
   };
 
   /* ── Derived data ──────────────────────────────────────────────────────── */
-  const displaySpots = editMode && editDraft ? editDraft : spots;
   const myPet = household?.pets?.find(p => p.person_id === viewedPerson);
   const petName = (pet) => pet.pet_name || personsById.get(pet.person_id)?.name || pet.person_id;
   const nameOf = (id) => petName(household?.pets?.find(p => p.person_id === id) || { person_id: id });
@@ -1200,17 +963,17 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
     : [];
 
   // Where the mess piles stand, and the places in the room
-  const messSpots = displaySpots
-    ? activeMessCategories.flatMap(([, count]) => Array(count).fill(0))
-      .map((_, i) => displaySpots.mess[i % displaySpots.mess.length])
-    : [];
+  const messSpots = activeMessCategories.flatMap(([, count]) => Array(count).fill(0))
+    .map((_, i) => spots.mess[i % spots.mess.length]);
+  const plates = (household?.pets || []).filter(p => p.equipped?.nameplate).slice(0, PLATE_SPOTS.length);
   const places = landmarks({
     season: getCurrentSeason(), isDay, isRaining, theme: myPet?.equipped?.background?.id,
   });
 
   const room = (
     <div className="relative" data-cabin>
-      <div ref={frameRef} className="room-frame">
+      {children && <div data-keep-clear className="hud">{children}</div>}
+      <div className="room-frame">
         <div
           ref={sceneRef}
           className="room"
@@ -1229,20 +992,7 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
             backgroundPosition: 'center',
           }}
         >
-          {editMode && editDraft ? (
-            /* ── Edit mode: draggable ghost sprites at every spot ──────── */
-            <>
-              {editDraft.pet.map((spot, i) => (
-                <Ghost key={`pg-${i}`} spot={spot} type="pet" index={i}
-                       onDragStart={(e, t, idx) => setDragging({ type: t, index: idx })} />
-              ))}
-              {editDraft.mess.map((spot, i) => (
-                <Ghost key={`mg-${i}`} spot={spot} type="mess" index={i}
-                       onDragStart={(e, t, idx) => setDragging({ type: t, index: idx })} />
-              ))}
-            </>
-          ) : household && displaySpots ? (
-            /* ── Normal mode: live pets + mess piles ───────────────────── */
+          {household && (
             <>
               {/* Mess piles — one pile per individual overdue chore */}
               {activeMessCategories
@@ -1251,8 +1001,7 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
                   <MessPile
                     key={`${cat}-${j}`}
                     category={cat}
-                    spot={displaySpots.mess[i % displaySpots.mess.length]}
-                    tagged={j === 0}
+                    spot={spots.mess[i % spots.mess.length]}
                   />
                 ))
               }
@@ -1272,7 +1021,7 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
                 meeting={meeting}
                 house={household?.house}
                 rituals={household?.rituals}
-                spots={displaySpots.pet}
+                spots={spots.pet}
                 places={places}
                 messes={messSpots}
                 myId={myPet?.person_id}
@@ -1286,56 +1035,19 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
     
               {thinkers.length > 0 && <ThoughtBubble sceneRef={sceneRef} thinkers={thinkers} />}
             </>
-          ) : (
-            null
           )}
     
-          {/* Placed nameplates (v0.7.0) — visible to all; owner can drag in edit
-              mode, so this layer renders in both edit and normal mode. */}
-          {placedNameplates.map((np) => {
-            const isMine = np.person_id === activePerson;
-            const draggable = editMode && isMine;
-            const img = COSMETIC_IMG[np.cosmetic_id];
-            return (
-              <div
-                key={np.person_id}
-                data-keep-clear
-                className={`absolute select-none ${draggable ? 'cursor-grab active:cursor-grabbing ring-2 ring-orange-400/60 rounded' : ''}`}
-                style={{
-                  left: `${np.x}%`,
-                  top: `${np.y}%`,
-                  transform: 'translate(-50%, -50%)',
-                  zIndex: 25,
-                }}
-                onMouseDown={draggable ? (e) => startDragNameplate(e, np) : undefined}
-                onTouchStart={draggable ? (e) => {
-                  const t = e.touches[0];
-                  if (t) startDragNameplate({ ...e, clientX: t.clientX, clientY: t.clientY, preventDefault: () => e.preventDefault() }, np);
-                } : undefined}
-                title={`${np.display_name}'s nameplate`}
-              >
-                <div className="relative">
-                  {img ? (
-                    <img src={img} alt="" className="pixelated w-[18cqw]"
-                         style={{ objectFit: 'contain' }} />
-                  ) : (
-                    <div className="bg-gray-700 text-gray-100 px-3 py-1 rounded text-xs">
-                      {np.cosmetic_icon || '🏷️'}
-                    </div>
-                  )}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <span className="text-[9px] sm:text-[10px] font-bold text-gray-900 drop-shadow-sm px-1 truncate max-w-[80%]">
-                      {np.display_name}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {/* Nameplates hang on the wall for as long as they are equipped */}
+          {plates.map((p, i) => (
+            <div key={p.person_id} data-keep-clear className="absolute w-[13cqw] -translate-x-1/2 -translate-y-1/2"
+                 style={{ left: `${PLATE_SPOTS[i].left}%`, top: `${PLATE_SPOTS[i].top}%` }}>
+              <img src={COSMETIC_IMG[p.equipped.nameplate.id]} alt="" className="pixelated w-full" />
+              <span className="absolute inset-0 m-auto h-fit max-w-[80%] truncate text-center text-[max(1.5cqw,8px)] font-bold text-gray-900">{petName(p)}</span>
+            </div>
+          ))}
         </div>
       </div>
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[27] h-28 bg-gradient-to-b from-gray-900/80 to-transparent" />
-      {children && <div data-keep-clear className="absolute inset-x-4 top-3 z-[28] lg:inset-x-6 lg:top-5">{children}</div>}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[27] hidden h-28 lg:block bg-gradient-to-b from-gray-900/80 to-transparent" />
       {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
       {jarOpen && household && (
         <Dialog title="Bubble jar" onClose={() => setJarOpen(false)}><PetJar count={household.bubbles} nameOf={nameOf} /></Dialog>
@@ -1368,27 +1080,11 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
     );
   }
 
-  const myPlate = placedNameplates.find(n => n.person_id === activePerson);
-  const canPlace = household?.pets?.find(p => p.person_id === activePerson)?.equipped?.nameplate;
-
   return (
     <div className="scene-page">
       {room}
       <div className="sheet space-y-7">
-        {editMode ? (
-          <section className="space-y-4">
-            <h1 className="text-[27px] font-extrabold leading-tight">Move things around</h1>
-            <p className="text-gray-300">Drag the pets and the piles to where they should stand{myPlate ? ', and your nameplate too' : ''}.</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn-main" onClick={saveEdit}>Save</button>
-              <button type="button" className="btn-quiet" onClick={cancelEdit}>Cancel</button>
-              {myPlate
-                ? <button type="button" className="btn-quiet" onClick={handleRemoveMyNameplate}>Remove nameplate</button>
-                : canPlace && <button type="button" className="btn-quiet" onClick={handlePlaceMyNameplate}>Add nameplate</button>}
-              <button type="button" className="btn-quiet" onClick={resetToDefaults}>Put all back</button>
-            </div>
-          </section>
-        ) : pet && (
+        {pet && (
           <section className="space-y-3">
             {household.pets.length > 1 && (
               <PetTabs pets={household.pets} current={pet.person_id} nameOf={petName} onPick={setViewedPerson} />
@@ -1421,23 +1117,18 @@ export default function Pet({ activePerson, persons = [], sceneOnly = false, chi
             )}
           </section>
         )}
-        {!editMode && (
-          <div className="grid grid-flow-col auto-cols-fr gap-2">
-            {[...(alive ? [['gallery', 'painting', 'Gallery']] : []), ['shop', 'shop', 'Shop'], ['wardrobe', 'wardrobe', 'Wardrobe']]
-              .map(([id, art, label]) => (
-                <button key={id} type="button" onClick={() => setSubTab(id)}
-                        className="flex flex-col items-center gap-1 rounded-2xl bg-gray-800 py-3 font-semibold hover:bg-gray-700">
-                  <Art name={art} size={48} />{label}
-                </button>
-              ))}
-          </div>
-        )}
-        {!editMode && spots && (
-          <button type="button" className="btn-plain -ml-2" onClick={enterEdit}>Move things around</button>
-        )}
+        <div className="grid grid-flow-col auto-cols-fr gap-2">
+          {[...(alive ? [['gallery', 'painting', 'Gallery']] : []), ['shop', 'shop', 'Shop'], ['wardrobe', 'wardrobe', 'Wardrobe']]
+            .map(([id, art, label]) => (
+              <button key={id} type="button" onClick={() => setSubTab(id)}
+                      className="flex flex-col items-center gap-1 rounded-2xl bg-gray-800 py-3 font-semibold hover:bg-gray-700">
+                <Art name={art} size={48} />{label}
+              </button>
+            ))}
+        </div>
       </div>
-      {!editMode && household && (
-        <div className="side px-4 pb-10 lg:px-6 lg:pt-7"><HouseholdShared shared={household.shared} /></div>
+      {household && (
+        <div className="side px-4 pb-10 lg:px-0 lg:pb-0 lg:pt-7"><HouseholdShared shared={household.shared} /></div>
       )}
     </div>
   );

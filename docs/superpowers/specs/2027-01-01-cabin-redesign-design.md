@@ -30,10 +30,20 @@ Picked: A, and in boss weeks C's boss fight takes over the cabin.
 - Type: Gabarito, self-hosted. Sentence case, no tracked capitals.
 - Art: pixel sprites in `src/assets/art/`, looked up by the emoji the database already stores
   (`utils/art.js`). An emoji without a sprite is shown as it is. No schema, API or integration change.
-- The cabin on Today is the same living scene as on Pets. On a phone it pans sideways.
+- The cabin on Today is the same living scene as on Pets.
 - Boss art follows the season of the boss's start date.
 - Native `confirm()` boxes become in-app dialogs.
 
 ## Not in scope
 
 Backend, the HA integration, pet behaviour, a light theme, the sibling add-ons.
+
+## Changed after the first try (2027-01-01)
+
+- On a wide screen the cabin takes at most about half the window's height, and the page has one scrollbar.
+- Mess piles have no titles: the sprite says it.
+- Pets and piles only stand where that makes sense (`utils/petLife.js`): the floor, and pets also on the
+  windowsill, the bed and in the loft.
+- Moving pets, piles and nameplates by hand is gone, with its routes (`/api/pets/layout`,
+  `/api/cosmetics/nameplates/placed`) and the `placed_nameplates` table. An equipped nameplate hangs by itself.
+  So "no feature goes away" and "backend not in scope" above hold for everything but this.

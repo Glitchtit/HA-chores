@@ -37,21 +37,22 @@
   .seg button { @apply min-h-[44px] rounded-lg text-gray-400 font-semibold; }
   .seg button[aria-pressed=true] { @apply bg-candle text-ember-ink font-bold; }
 
-  /* The cabin: a 4:3 room. On a phone it is wider than the screen and pans sideways.
-   * cqw in it is 1% of the room's width. */
-  .room-frame { @apply overflow-x-auto overflow-y-hidden bg-gray-950; height: max(400px, 75vw); scrollbar-width: none; }
-  .room-frame::-webkit-scrollbar { display: none; }
-  .room { @apply relative h-full mx-auto overflow-hidden; aspect-ratio: 4 / 3; container-type: inline-size; }
+  /* The cabin: a 4:3 room, always whole. cqw in it is 1% of its width. */
+  .room-frame { @apply overflow-hidden; }
+  .room { @apply relative mx-auto overflow-hidden; width: min(100%, max(72vh, 360px)); aspect-ratio: 4 / 3; container-type: inline-size; }
+  /* Level and streak: above the room on a phone, in its corners on a wide screen */
+  .hud { @apply px-4 py-3; }
 
-  /* A page with a scene: the scene on top of a sheet, or beside it on a wide screen */
-  .sheet { @apply relative z-30 -mt-6 rounded-t-3xl bg-gray-900 px-4 pt-5 pb-10; }
-  @media (min-width: 1024px) {
-    .scene-page { display: grid; grid-template: "scene sheet" auto "side sheet" 1fr / minmax(0, 133.33vh) minmax(440px, 1fr); }
-    .scene-page > :first-child { grid-area: scene; }
+  /* A page with a scene: the scene above the sheet, or beside it on a wide screen */
+  .sheet { @apply bg-gray-900 px-4 pt-5 pb-10; }
+  @media (min-width: theme('screens.lg')) {
+    /* The 4:3 scene gets at most half the page, and 72vh of width so 54vh of height: what is under it stays in view */
+    .scene-page { display: grid; justify-content: center; column-gap: 40px; padding: 28px 32px 40px;
+                  grid-template: "scene sheet" auto "side sheet" 1fr / min(72vh, 50% - 20px) minmax(0, 680px); }
+    .scene-page > :first-child { @apply rounded-2xl; grid-area: scene; overflow: hidden; }
     .scene-page > .side { grid-area: side; }
-    .room-frame { height: auto; overflow: hidden; }
-    .room { height: auto; }
-    .sheet { @apply mt-0 rounded-none px-7 pt-7 h-screen sticky top-0 overflow-y-auto; grid-area: sheet; }
+    .hud { @apply absolute inset-x-6 top-5 z-[28] p-0; }
+    .sheet { @apply p-0; grid-area: sheet; }
   }
   .page { @apply mx-auto max-w-3xl px-4 pt-5 pb-10 lg:px-8 lg:pt-8; }
 

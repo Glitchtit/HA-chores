@@ -57,7 +57,7 @@ export default function BossScene({ boss, children }) {
       <div className="relative flex h-[440px] flex-col px-4 pt-3 lg:h-auto lg:aspect-[4/3] lg:px-6 lg:pt-5">
         {children}
         <div className="mt-1 flex items-end justify-between gap-3">
-          <h1 className="text-3xl font-extrabold leading-none lg:text-5xl">{boss.name}</h1>
+          <h1 className="text-3xl font-extrabold leading-none lg:text-4xl">{boss.name}</h1>
           <span className="shrink-0 font-bold">{daysLeft(boss.end_date)}</span>
         </div>
         <div role="img" aria-label={`${total - hits} of ${total} hits left`}

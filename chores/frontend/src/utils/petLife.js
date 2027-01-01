@@ -60,6 +60,34 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const routineOf = (pet) => ROUTINES[pet.stage === 'egg' ? 'egg' : pet.state] || ROUTINES.idle;
 const social = (pet) => pet.stage !== 'egg' && (pet.state === 'idle' || pet.state === 'happy');
 
+// Off the floor, a pet only fits here. Like all places: where the feet go, in percent of the scene
+const SILL = { left: 19, top: 52 };
+const LOFT = { left: 63, top: 22 };
+const BED = { left: 91, top: 90 };
+
+export const PET_SPOTS = [
+  { left: 16, top: 91 }, // on the rug
+  { left: 30, top: 73 }, // in front of the bookshelf
+  { left: 43, top: 75 },
+  { left: 57, top: 80 },
+  { left: 74, top: 70 }, // by the fire
+  { left: 58, top: 65 }, // at the foot of the ladder
+  { left: 76, top: 86 }, // behind the bowl
+  { left: 44, top: 88 },
+  SILL, LOFT, BED,
+];
+export const MESS_SPOTS = [
+  { left: 20, top: 79 }, // along the left wall
+  { left: 37, top: 65 }, // by the bookshelf
+  { left: 47, top: 63 },
+  { left: 69, top: 62 }, // along the back wall
+  { left: 88, top: 74 }, // between the fire and the bed
+  { left: 32, top: 83 },
+  { left: 31, top: 93 },
+  { left: 56, top: 93 },
+  { left: 66, top: 86 },
+];
+
 // The unlockable rooms: what the window shows, and the light on the floor
 const THEMES = {
   bg_meadow: { outside: '🌼', light: '☀️' },
@@ -79,10 +107,10 @@ export function landmarks({ season, isDay, isRaining, theme }) {
     : { winter: '❄️', autumn: '🍂', spring: '🌸', summer: '🦋' }[season];
   const light = room ? room.light : isDay && !isRaining && '☀️';
   return [
-    { key: 'bowl',   left: 68, top: 96, facesLeft: false, then: [{ action: 'drink', emote: '💧' }] },
-    { key: 'bed',    left: 91, top: 93, facesLeft: true,  then: [{ action: 'nap' }] },
-    { key: 'window', left: 22, top: 50, facesLeft: true,  then: [{ action: 'watch', emote: outside }] },
-    { key: 'rug',    left: 14, top: 90, facesLeft: false, then: [{ action: 'roll' }, { action: 'sit', emote: '😌' }] },
+    { key: 'bowl',   left: 68, top: 93, facesLeft: false, then: [{ action: 'drink', emote: '💧' }] },
+    { key: 'bed',    ...BED, facesLeft: true,  then: [{ action: 'nap' }] },
+    { key: 'window', ...SILL, facesLeft: true,  then: [{ action: 'watch', emote: outside }] },
+    { key: 'rug',    left: 16, top: 91, facesLeft: false, then: [{ action: 'roll' }, { action: 'sit', emote: '😌' }] },
     // the cabin's fire is out in summer
     (room || season !== 'summer')
       && { key: 'fire', left: 81, top: 68, facesLeft: false, then: [{ action: 'warm', emote: '🔥' }] },
@@ -91,19 +119,46 @@ export function landmarks({ season, isDay, isRaining, theme }) {
 }
 const PLACE_KEYS = ['bowl', 'bed', 'window', 'rug', 'fire', 'sun'];
 
-/* Where a pet called to `point` stands: on the floor, the windowsill or up in
- * the loft, never on a wall. */
+/* The nearest free floor to a point, never on a wall, the bed or the bowl, nor
+ * below 93, where the room's edge would cut off its name. */
+export function floorPlace({ left, top }) {
+  if (left > 82 && top < 80) return { left: Math.min(left, 88), top: clamp(top, 70, 75) }; // between the fire and the bed
+  const x = clamp(left, 8, left > 82 ? 78 : 82);
+  const wall = Math.max(61, 99 - 1.03 * x); // the left wall runs slantwise to the front
+  return { left: x, top: clamp(top, wall, x > 68 ? 88 : 93) };
+}
+
+/* Where a pet sent to a point stands: on the floor, the windowsill, the bed or
+ * up in the loft. */
 export function standingPlace({ left, top }) {
-  const x = clamp(left, 4, 96);
-  if (top < 32 && x > 38 && x < 80) return { left: x, top: 24 }; // the loft
-  if (top < 56 && x > 12 && x < 31) return { left: x, top: 50 }; // the windowsill
-  return { left: x, top: clamp(top, 62, 97) };
+  if (top < 32 && left > 45 && left < 80) return { left: clamp(left, 56, 70), top: LOFT.top };
+  if (top < 58 && left > 10 && left < 32) return { ...SILL };
+  if (left > 82 && top >= 80) return { ...BED };
+  return floorPlace({ left, top });
+}
+
+// Where to join a pet that sits somewhere with room for one
+const NEXT_TO = {
+  loft: [{ left: 62, top: 68 }, { left: 50, top: 70 }],
+  sill: [{ left: 32, top: 78 }, { left: 26, top: 84 }],
+  bed: [{ left: 78, top: 82 }, { left: 70, top: 78 }],
+};
+
+/* Next to something: on `side` of it (-1 is left), else on the other side, else
+ * near it, and not where one of `others` stands. */
+function beside(there, side, others = []) {
+  const perch = there.top < 32 ? 'loft' : there.top < 58 ? 'sill' : there.left > 82 && there.top >= 80 ? 'bed' : null;
+  const spots = [side, -side].map(s => ({ left: there.left + s * 12, top: there.top })).filter((at) => {
+    const stand = standingPlace(at);
+    return stand.left === at.left && stand.top === at.top;
+  }).concat(NEXT_TO[perch] || floorPlace({ left: there.left + side * 12, top: there.top }));
+  return spots.find(at => others.every(o => distance(o, at) > 6)) || spots[0];
 }
 
 /* Each pet is a little different, and always the same: the traits come from
  * its id. */
 const WEEK_MS = 7 * 24 * 3600_000;
-const DOOR = [50, 62, 38, 74, 26]; // where pets wait for their people, side by side
+const DOOR = [50, 62, 38, 26, 68]; // where pets wait for their people, side by side
 
 export function personality(id, now = 0) {
   let h = 2166136261; // FNV-1a
@@ -225,12 +280,15 @@ export function step(life, pets, spots, {
   const say = (emote) => (emote ? { emote, emoteAt: now } : {});
   const doing = (action) => ({ action, until: now + ACTION_MS[action] });
   const facing = (id, target) => target.left < posOf(id).left;
+  const others = (id) => pets.filter(p => p.id !== id).map(p => posOf(p.id));
   const free = (id) => !next[id].asleep && !next[id].action;
 
   const freeSpots = (id) => {
     const taken = new Set(pets.filter(p => p.id !== id).map(p => next[p.id].spot % spots.length));
     if (!next[id].at) taken.add(next[id].spot % spots.length);
-    return spots.map((_, i) => i).filter(i => !taken.has(i));
+    // nor where somebody is who went to the same bed or window as a place
+    return spots.map((_, i) => i).filter(i => !taken.has(i)
+      && pets.every(p => p.id === id || distance(posOf(p.id), spots[i]) > 6));
   };
   const freePlaces = (id) => places.filter(place => pets.every(p => p.id === id
     || (next[p.id].at?.key !== place.key && distance(posOf(p.id), place) > 6)));
@@ -292,7 +350,7 @@ export function step(life, pets, spots, {
     if (action === 'follow') {
       const there = posOf(other);
       const side = posOf(id).left < there.left ? -1 : 1;
-      walk(id, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'hop',
+      walk(id, { ...beside(there, side, others(id)), key: 'friend' }, 'hop',
         { queue: [{ action: 'wiggle', emote: '♪' }] });
       return;
     }
@@ -370,9 +428,9 @@ export function step(life, pets, spots, {
       if (messes.length) plan(w.mess, () => {
         const mess = pick(messes);
         const side = posOf(id).left < mess.left ? -1 : 1;
-        const left = clamp(mess.left + side * 7, 3, 97);
-        walk(id, { left, top: mess.top, key: 'mess' }, gait, {
-          queue: [{ action: 'sniff', facesLeft: mess.left < left }, { action: 'shake', emote: '💢' }],
+        const at = beside(mess, side, others(id));
+        walk(id, { ...at, key: 'mess' }, gait, {
+          queue: [{ action: 'sniff', facesLeft: mess.left < at.left }, { action: 'shake', emote: '💢' }],
         });
       });
 
@@ -384,7 +442,7 @@ export function step(life, pets, spots, {
         const friend = friends.find((_, i) => (r -= weights[i]) < 0) || friends[0];
         const there = posOf(friend.id);
         const side = posOf(id).left < there.left ? -1 : 1;
-        walk(id, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, gait, {
+        walk(id, { ...beside(there, side, others(id)), key: 'friend' }, gait, {
           queue: [{ action: 'greet', with: friend.id }],
         });
       });
@@ -440,7 +498,7 @@ export function step(life, pets, spots, {
       && free(meeting.a) && free(meeting.b) && !next[meeting.a].settling && !next[meeting.b].settling) {
     const there = posOf(meeting.b);
     const side = posOf(meeting.a).left < there.left ? -1 : 1;
-    walk(meeting.a, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' },
+    walk(meeting.a, { ...beside(there, side, others(meeting.a)), key: 'friend' },
       routineOf(byId[meeting.a]).gait || 'waddle',
       { metKey: meeting.key, queue: [{ action: 'greet', with: meeting.b }] });
   }
@@ -451,7 +509,7 @@ export function step(life, pets, spots, {
     const id = pet.id;
     if (still || !pet.arrivedAt || next[id].greetedKey === pet.arrivedAt || !social(pet)
         || !free(id) || next[id].settling) continue;
-    walk(id, { left: DOOR[greeters++ % DOOR.length], top: 95, key: 'door' }, 'hop', {
+    walk(id, { left: DOOR[greeters++ % DOOR.length], top: 93, key: 'door' }, 'hop', {
       greetedKey: pet.arrivedAt, ...say('❗'),
       queue: [{ action: 'hop', emote: '💕', facesLeft: false }, { action: 'dance', emote: '💕' }],
     });
@@ -473,9 +531,10 @@ export function step(life, pets, spots, {
     else { change(r.a, done(r.a)); begin(r.a, queue[0], queue.slice(1)); }
     const there = posOf(r.a);
     const side = posOf(r.b).left < there.left ? -1 : 1;
-    walk(r.b, { left: clamp(there.left + side * 9, 3, 97), top: there.top, key: 'friend' }, 'waddle',
+    const at = beside(there, side, others(r.b));
+    walk(r.b, { ...at, key: 'friend' }, 'waddle',
       // side by side at a place, face to face anywhere else
-      { queue: queue.map(q => ({ ...q, facesLeft: place ? place.facesLeft : side > 0 })), ...done(r.b) });
+      { queue: queue.map(q => ({ ...q, facesLeft: place ? place.facesLeft : there.left < at.left })), ...done(r.b) });
   }
 
   for (const pet of pets) {

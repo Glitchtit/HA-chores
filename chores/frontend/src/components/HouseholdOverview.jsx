@@ -109,7 +109,7 @@ export default function HouseholdOverview({ persons, addToast, onSelectPerson })
           </ul>
         </section>
       </div>
-      <div className="side px-4 pb-10 lg:px-6 lg:pt-7 [&>section]:max-w-2xl"><ChallengeBanner /></div>
+      <div className="side px-4 pb-10 lg:px-0 lg:pb-0 lg:pt-7"><ChallengeBanner /></div>
 
       {asking && (
         <PersonPickerModal
