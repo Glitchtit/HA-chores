@@ -1,3 +1,7 @@
+## 0.23.1
+
+- The 12 older effects are redrawn in the style of the new ones: sparkles, hearts, fire, snow, leaves, petals, lightning, music, bubbles, paws, rainbows and stardust
+
 ## 0.23.0
 
 - 16 new hats in the shop, among them a sauna hat, a frog beanie, headphones, dragon horns and an ice crown

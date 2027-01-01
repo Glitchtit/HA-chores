@@ -20,7 +20,7 @@ SIZE = 256
 FRAMES = 60
 DURATION_MS = 100             # 60 × 100 ms = 6 s loop
 PIECE_SCALE = 0.6
-BIGGER = {"particle_confetti": 1.3, "particle_fireflies": 1.0, "particle_clovers": 0.8, "particle_treats": 0.9, "particle_butterflies": 0.8, "particle_ghosts": 0.9, "particle_feathers": 0.75}
+BIGGER = {"particle_sparkle": 0.9, "particle_music": 0.8, "particle_paws": 0.7, "particle_lightning": 0.7, "particle_stars": 0.75, "particle_confetti": 1.3, "particle_fireflies": 1.0, "particle_clovers": 0.8, "particle_treats": 0.9, "particle_butterflies": 0.8, "particle_ghosts": 0.9, "particle_feathers": 0.75}
 SPREAD = 1.3                  # push pieces outwards, so they show around the pet
 MASK = 128                    # resolution used for telling pieces apart
 MIN_PIECE = 12                # mask pixels; smaller ones are stray specks
