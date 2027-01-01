@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import Dialog from './Dialog';
 
 /* CHANGELOG entries are injected at build time by vite.config.js. Each entry
  * is { version: "X.Y.Z", body: "..." }. The build also injects __APP_ID__,
@@ -30,7 +31,7 @@ function renderBody(body) {
   const flushList = () => {
     if (listItems) {
       blocks.push(
-        <ul key={`ul-${blocks.length}`} className="list-disc list-outside ml-5 space-y-1 text-sm text-gray-300">
+        <ul key={`ul-${blocks.length}`} className="list-disc list-outside ml-5 space-y-1 text-gray-300">
           {listItems.map((t, i) => <li key={i}>{t}</li>)}
         </ul>
       );
@@ -47,7 +48,7 @@ function renderBody(body) {
     } else {
       flushList();
       blocks.push(
-        <p key={`p-${blocks.length}`} className="text-sm text-gray-300">{trimmed}</p>
+        <p key={`p-${blocks.length}`} className="text-gray-300">{trimmed}</p>
       );
     }
   }
@@ -87,51 +88,16 @@ export default function WhatsNewModal() {
   if (!show || newEntries.length === 0) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      onClick={dismiss}
-    >
-      <div
-        className="bg-gray-900 border border-orange-500/40 rounded-2xl max-w-xl w-full max-h-[80vh] overflow-y-auto shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 bg-gray-900/95 backdrop-blur-md border-b border-gray-800 px-6 pt-5 pb-3 flex items-center justify-between">
-          <div>
-            <div className="text-2xl">🎉</div>
-            <h2 className="text-xl font-display text-orange-400 mt-1">What's new</h2>
-            <p className="text-xs text-gray-400">
-              {newEntries.length === 1
-                ? `Version ${newEntries[0].version}`
-                : `${newEntries.length} updates since you last visited`}
-            </p>
-          </div>
-          <button
-            onClick={dismiss}
-            className="text-gray-500 hover:text-gray-200 text-xl px-2"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="px-6 py-4 space-y-5">
-          {newEntries.map((e) => (
-            <section key={e.version} className="space-y-2">
-              <h3 className="text-sm font-semibold text-orange-300">v{e.version}</h3>
-              <div className="space-y-2">{renderBody(e.body)}</div>
-            </section>
-          ))}
-        </div>
-
-        <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur-md border-t border-gray-800 px-6 py-3 flex justify-end">
-          <button
-            onClick={dismiss}
-            className="bg-orange-500 hover:bg-orange-400 text-white text-sm rounded-xl px-4 py-2"
-          >
-            Got it
-          </button>
-        </div>
+    <Dialog title="What’s new" onClose={dismiss} wide>
+      <div className="space-y-5">
+        {newEntries.map((e) => (
+          <section key={e.version} className="space-y-2">
+            <h3 className="font-bold text-candle">Version {e.version}</h3>
+            {renderBody(e.body)}
+          </section>
+        ))}
       </div>
-    </div>
+      <button type="button" onClick={dismiss} className="btn-main mt-6 w-full">Got it</button>
+    </Dialog>
   );
 }

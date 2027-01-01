@@ -1,131 +1,79 @@
 import { useState, useEffect } from 'react';
 import * as api from '../api';
 import { formatDate } from '../utils/date';
+import Art from './Art';
+import Dialog from './Dialog';
 
 export default function Achievements({ activePerson, persons }) {
-  const [badges, setBadges] = useState([]);
-  const [selectedPerson, setSelectedPerson] = useState(activePerson);
-  const [loading, setLoading] = useState(true);
+  const [badges, setBadges] = useState(null);
+  const [who, setWho] = useState(activePerson || persons[0]?.entity_id);
+  const [open, setOpen] = useState(null);
 
   useEffect(() => {
-    if (!selectedPerson) { setLoading(false); return; }
-    setLoading(true);
-    api.getPersonBadges(selectedPerson)
-      .then(setBadges)
-      .catch(() => setBadges([]))
-      .finally(() => setLoading(false));
-  }, [selectedPerson]);
+    if (!who) { setBadges([]); return; }
+    setBadges(null);
+    api.getPersonBadges(who).then(setBadges).catch(() => setBadges([]));
+  }, [who]);
 
-  const earned        = badges.filter(b => b.earned);
-  const lockedVisible = badges.filter(b => !b.earned && !b.badge.hidden);
-  const lockedHidden  = badges.filter(b => !b.earned && b.badge.hidden);
+  const earned = (badges || []).filter(b => b.earned);
+  const locked = (badges || []).filter(b => !b.earned && !b.badge.hidden);
+  const hidden = (badges || []).filter(b => !b.earned && b.badge.hidden);
 
-  const earnedHidden  = earned.filter(b => b.badge.hidden);
-  const earnedVisible = earned.filter(b => !b.badge.hidden);
+  const grid = (list, look = '') => (
+    <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5">
+      {list.map(b => (
+        <button key={b.badge.id} type="button" onClick={() => setOpen(b)}
+                className="flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2 text-center text-sm font-semibold leading-tight hover:bg-gray-800">
+          <Art icon={b.badge.icon} size={64} className={look} />
+          <span className={look ? 'text-gray-400' : ''}>{b.badge.name}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="max-w-lg mx-auto space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">🎖️ Achievements</h2>
-        {persons.length > 1 && (
-          <select
-            value={selectedPerson || ''}
-            onChange={e => setSelectedPerson(e.target.value)}
-            className="bg-gray-700 rounded px-3 py-1.5 text-sm"
-          >
-            {persons.map(p => (
-              <option key={p.entity_id} value={p.entity_id}>{p.name}</option>
-            ))}
+    <div className="space-y-8">
+      {persons.length > 1 && (
+        <label className="block">
+          <span className="label">Whose badges</span>
+          <select className="field" value={who || ''} onChange={e => setWho(e.target.value)}>
+            {persons.map(p => <option key={p.entity_id} value={p.entity_id}>{p.name}</option>)}
           </select>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="text-center py-12 text-gray-500">Loading...</div>
-      ) : !selectedPerson ? (
-        <div className="text-center py-12 text-gray-500">
-          <p>No person selected</p>
-        </div>
-      ) : (
+        </label>
+      )}
+      {!badges ? <p className="text-gray-400">Loading…</p> : badges.length > 0 && (
         <>
-          {/* Progress summary */}
-          <div className="bg-gray-800 rounded-xl p-4 text-center">
-            <div className="text-3xl mb-2">
-              {earned.length > 0 ? earnedVisible.map(b => b.badge.icon).join(' ') || '🎖️' : '🔒'}
-              {earnedHidden.length > 0 && <span className="ml-1 text-lg">+{earnedHidden.length}✨</span>}
-            </div>
-            <div className="text-lg font-bold">{earned.length} / {badges.length}</div>
-            <div className="text-sm text-gray-400">Achievements Unlocked</div>
-            <div className="h-2 bg-gray-700 rounded-full mt-3 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-purple-500 to-pink-500 rounded-full transition-all duration-500"
-                style={{ width: `${badges.length > 0 ? (earned.length / badges.length) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Earned badges */}
-          {earned.length > 0 && (
-            <div>
-              <h3 className="text-sm font-medium text-gray-400 mb-2">✨ Earned</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {earned.map(b => (
-                  <div key={b.badge.id}
-                    className={`rounded-lg p-4 text-center animate-badge-pop ${b.badge.hidden ? 'bg-purple-900/40 ring-1 ring-purple-500/40' : 'bg-gray-800'}`}>
-                    <div className="text-4xl mb-2">{b.badge.icon}</div>
-                    <div className="font-medium text-sm">{b.badge.name}</div>
-                    {b.badge.hidden ? (
-                      <div className="text-xs text-purple-400 font-semibold mt-0.5 uppercase tracking-wide">Hidden</div>
-                    ) : null}
-                    <div className="text-xs text-gray-500 mt-1">{b.badge.description}</div>
-                    {b.earned_at && (
-                      <div className="text-xs text-amber-400 mt-1">
-                        {formatDate(b.earned_at)}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+          <section>
+            <h2 className="text-xl font-bold">{earned.length} of {badges.length} earned</h2>
+            <div className="bar mt-2"><i style={{ width: `${(earned.length / badges.length) * 100}%` }} /></div>
+            {earned.length > 0 && grid(earned)}
+          </section>
+          {locked.length > 0 && (
+            <section><h2 className="text-xl font-bold">Still to earn</h2>{grid(locked, 'opacity-40 grayscale')}</section>
           )}
-
-          {/* Locked visible badges */}
-          {lockedVisible.length > 0 && (
-            <div>
-              <h3 className="text-sm font-medium text-gray-400 mb-2">🔒 Locked</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {lockedVisible.map(b => (
-                  <div key={b.badge.id}
-                    className="bg-gray-800/50 rounded-lg p-4 text-center opacity-60">
-                    <div className="text-4xl mb-2 grayscale">🔒</div>
-                    <div className="font-medium text-sm">{b.badge.name}</div>
-                    <div className="text-xs text-gray-500 mt-1">{b.badge.description}</div>
-                  </div>
-                ))}
+          {hidden.length > 0 && (
+            <section className="flex items-center gap-3">
+              <Art name="orb" size={64} />
+              <div>
+                <h2 className="text-xl font-bold">{hidden.length} secret {hidden.length === 1 ? 'badge' : 'badges'} left</h2>
+                <p className="text-gray-400">You find out what they are when you get them.</p>
               </div>
-            </div>
-          )}
-
-          {/* Locked hidden badges — mystery boxes */}
-          {lockedHidden.length > 0 && (
-            <div>
-              <h3 className="text-sm font-medium text-gray-400 mb-2">🔮 Hidden Achievements</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {lockedHidden.map(b => (
-                  <div key={b.badge.id}
-                    className="bg-gray-800/30 rounded-lg p-4 text-center opacity-50 border border-dashed border-gray-600">
-                    <div className="text-4xl mb-2">❓</div>
-                    <div className="font-medium text-sm text-gray-400">Hidden Achievement</div>
-                    <div className="text-xs text-gray-600 mt-1">???</div>
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-gray-600 text-center mt-2">
-                {lockedHidden.length} hidden achievement{lockedHidden.length !== 1 ? 's' : ''} waiting to be discovered
-              </p>
-            </div>
+            </section>
           )}
         </>
+      )}
+      {open && (
+        <Dialog title={open.badge.name} onClose={() => setOpen(null)}>
+          <div className="flex items-center gap-4">
+            <Art icon={open.badge.icon} size={96} className={open.earned ? '' : 'opacity-40 grayscale'} />
+            <p className="text-lg text-gray-300">
+              {open.badge.description}
+              <span className="mt-1 block text-base text-gray-400">
+                {open.earned ? `Earned ${formatDate(open.earned_at)}${open.badge.hidden ? ', a secret badge' : ''}` : 'Not earned yet'}
+              </span>
+            </p>
+          </div>
+        </Dialog>
       )}
     </div>
   );

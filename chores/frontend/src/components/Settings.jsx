@@ -1,5 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import * as api from '../api';
+import Art from './Art';
+import { useConfirm } from './Dialog';
+import Face from './Face';
 
 import orangeIdle from '../assets/pets/orange_black/idle.png';
 import blueIdle   from '../assets/pets/blue_black/idle.png';
@@ -34,88 +37,47 @@ const NOTIF_DEFAULTS = {
   notif_weekly:   { enabled: true, weekday: 0, hour: 9 },
 };
 
-function Toggle({ checked, onChange }) {
+/* One switch, with whatever goes with it when it is on. */
+function SwitchRow({ art, label, note, cfg, onChange, children }) {
+  const on = cfg?.enabled ?? true;
   return (
-    <button
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-        checked ? 'bg-amber-500' : 'bg-gray-600'
-      }`}
-    >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-        checked ? 'translate-x-6' : 'translate-x-1'
-      }`} />
-    </button>
+    <li className="border-b border-gray-700 py-3">
+      <label className="flex cursor-pointer items-center gap-3">
+        <Art name={art} size={38} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{label}</span>
+          {note && <span className="block text-sm text-gray-400">{note}</span>}
+        </span>
+        <input type="checkbox" role="switch" checked={on} onChange={e => onChange({ ...cfg, enabled: e.target.checked })} className="peer sr-only" />
+        <span aria-hidden className={`relative h-8 w-14 shrink-0 rounded-lg transition-colors peer-focus-visible:outline
+                                      peer-focus-visible:outline-[3px] peer-focus-visible:outline-candle ${on ? 'bg-candle' : 'bg-gray-700'}`}>
+          <span className={`absolute left-1 top-1 h-6 w-6 rounded-md transition-transform ${on ? 'translate-x-6 bg-ember-ink' : 'bg-gray-400'}`} />
+        </span>
+      </label>
+      {on && children && <div className="mt-2 flex flex-wrap items-center gap-2 pl-[50px] text-gray-300">{children}</div>}
+    </li>
   );
 }
 
-function NotifRow({ icon, label, description, cfgKey, cfg, onChange }) {
-  const enabled = cfg?.enabled ?? true;
-  return (
-    <div className="py-3 space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-lg shrink-0">{icon}</span>
-          <div className="min-w-0">
-            <div className="text-sm font-medium">{label}</div>
-            {description && <div className="text-xs text-gray-500">{description}</div>}
-          </div>
-        </div>
-        <Toggle checked={enabled} onChange={v => onChange({ ...cfg, enabled: v })} />
-      </div>
-    </div>
-  );
-}
+const Pick = ({ label, value, options, onChange }) => (
+  <select aria-label={label} className="field !w-auto" value={value} onChange={e => onChange(e.target.value)}>
+    {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+  </select>
+);
 
-/* ── Reset Confirmation Modal ──────────────────────────────────────────────── */
-
-function ResetConfirmModal({ person, onConfirm, onCancel, busy }) {
-  return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="bg-gray-800 border border-red-500/40 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
-        <div className="text-center">
-          <div className="text-4xl mb-3">⚠️</div>
-          <h3 className="text-lg font-bold text-red-400">Reset Progress</h3>
-          <p className="text-sm text-gray-300 mt-2">
-            This will permanently reset all progress for
-            <span className="font-semibold text-white"> {person.name}</span>:
-          </p>
-          <ul className="text-sm text-gray-400 mt-3 space-y-1 text-left list-none">
-            <li className="flex items-center gap-2"><span className="text-red-400">✗</span> XP and level reset to 0 / Lv 1</li>
-            <li className="flex items-center gap-2"><span className="text-red-400">✗</span> Streak reset to 0</li>
-            <li className="flex items-center gap-2"><span className="text-red-400">✗</span> All badges revoked</li>
-            <li className="flex items-center gap-2"><span className="text-red-400">✗</span> Chore completion history cleared</li>
-            <li className="flex items-center gap-2"><span className="text-red-400">✗</span> Tokens, shop items and power-ups removed</li>
-          </ul>
-          <p className="text-xs text-gray-500 mt-3">This cannot be undone.</p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            disabled={busy}
-            className="flex-1 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-sm font-medium disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={busy}
-            className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-bold disabled:opacity-50"
-          >
-            {busy ? 'Resetting…' : 'Reset'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+const Section = ({ title, note, children }) => (
+  <section>
+    <h2 className="text-xl font-bold">{title}</h2>
+    {note && <p className="mb-2 text-gray-400">{note}</p>}
+    {children}
+  </section>
+);
 
 export default function Settings({ persons, activePerson, setActivePerson, addToast, onPersonsChange }) {
   const [syncing, setSyncing] = useState(false);
   const [testingNotify, setTestingNotify] = useState(false);
   const [notifCfg, setNotifCfg] = useState(NOTIF_DEFAULTS);
-  const [resetTarget, setResetTarget] = useState(null); // person object to reset
-  const [resetting, setResetting] = useState(false);
+  const confirm = useConfirm();
   const saveTimers = useRef({});
 
   // Cross-app integration: chore-id pickers
@@ -191,7 +153,7 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
       try {
         await api.setConfigValue(scopedKey, JSON.stringify(value));
       } catch {
-        addToast('Failed to save notification setting', 'error');
+        addToast('Could not save it', 'error');
       }
     }, 600);
   }, [activePerson, addToast]);
@@ -202,7 +164,7 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
     try {
       await api.setPetDesign(activePerson, design);
     } catch {
-      addToast('Failed to save pet design', 'error');
+      addToast('Could not save the pet', 'error');
     }
   }, [activePerson, addToast]);
 
@@ -214,7 +176,7 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
       try {
         await api.setPetName(activePerson, val);
       } catch {
-        addToast('Failed to save pet name', 'error');
+        addToast('Could not save the name', 'error');
       }
     }, 600);
   }, [activePerson, addToast]);
@@ -223,10 +185,10 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
     setSyncing(true);
     try {
       const synced = await api.syncPersons();
-      addToast(`Synced ${synced.length} persons from Home Assistant`, 'success');
+      addToast(`${synced.length} people synced`, 'success');
       onPersonsChange?.();
     } catch {
-      addToast('Failed to sync persons', 'error');
+      addToast('Could not sync the people', 'error');
     }
     setSyncing(false);
   }, [addToast, onPersonsChange]);
@@ -236,381 +198,134 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
     setTestingNotify(true);
     try {
       await api.testNotification(activePerson);
-      addToast('📲 Test notification sent!', 'success');
+      addToast('Test sent', 'success');
     } catch {
-      addToast('No mobile device found for this person', 'error');
+      addToast('No phone found for this person', 'error');
     }
     setTestingNotify(false);
   }, [activePerson, addToast]);
 
-  const handleResetConfirm = useCallback(async () => {
-    if (!resetTarget) return;
-    setResetting(true);
+  const reset = async (person) => {
+    const yes = await confirm({
+      title: `Start ${person.name} over?`,
+      text: 'Their XP, level, streak, badges, coins, shop items, power-ups and finished chores all go. This can’t be undone.',
+      action: 'Start over', danger: true,
+    });
+    if (!yes) return;
     try {
-      await api.resetPersonProgress(resetTarget.entity_id);
-      addToast(`✅ Progress reset for ${resetTarget.name}`, 'success');
-      setResetTarget(null);
-      if (onPersonsChange) onPersonsChange();
+      await api.resetPersonProgress(person.entity_id);
+      addToast(`${person.name} starts from level 1`, 'success');
+      onPersonsChange?.();
     } catch {
-      addToast('Failed to reset progress', 'error');
+      addToast('Could not reset the progress', 'error');
     }
-    setResetting(false);
-  }, [resetTarget, addToast, onPersonsChange]);
+  };
 
-  const sel = 'bg-gray-700 rounded px-2 py-1.5 text-sm border border-gray-600 focus:outline-none focus:border-amber-500';
+  const notif = (key) => ({ cfg: notifCfg[key], onChange: v => updateNotifCfg(key, v) });
+  const set = (key, field) => v => updateNotifCfg(key, { ...notifCfg[key], [field]: field === 'when' ? v : Number(v) });
+  const me = persons.find(p => p.entity_id === activePerson);
+  const chorePick = (label, key, value, setValue) => (
+    <label className="mt-3 block">
+      <span className="label">{label}</span>
+      <select className="field" value={value}
+              onChange={async (e) => {
+                setValue(e.target.value);
+                try { await persistChoreId(key, e.target.value); } catch { addToast('Could not save it', 'error'); }
+              }}>
+        <option value="">None</option>
+        {allChores.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </label>
+  );
 
   return (
-    <div className="max-w-lg mx-auto space-y-6">
-      <h2 className="text-lg font-semibold">⚙️ Settings</h2>
+    <div className="page space-y-9">
+      <h1 className="text-3xl font-extrabold">Settings</h1>
 
-      {/* Active person selection */}
-      <div className="bg-gray-800 rounded-xl p-5 space-y-3">
-        <h3 className="font-medium">👤 Active Person</h3>
-        <p className="text-sm text-gray-400">
-          Select who is currently using the app. This determines whose chores are shown on the Dashboard and My Chores tabs.
-        </p>
-        <div className="space-y-2">
+      <Section title="Who is using this?" note="Today and the pets follow this person.">
+        <div className="grid gap-2 sm:grid-cols-2">
           {persons.map(p => (
-            <button
-              key={p.entity_id}
-              onClick={() => setActivePerson(p.entity_id)}
-              className={`w-full flex items-center gap-3 p-3 rounded-lg transition-colors ${
-                activePerson === p.entity_id
-                  ? 'bg-amber-600/20 border border-amber-600'
-                  : 'bg-gray-700 hover:bg-gray-600'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center overflow-hidden">
-                {p.avatar_url ? (
-                  <img src={p.avatar_url} className="w-full h-full object-cover" alt="" />
-                ) : (
-                  <span className="text-lg">👤</span>
-                )}
-              </div>
-              <div className="text-left">
-                <div className="font-medium">{p.name}</div>
-                <div className="text-xs text-gray-400">
-                  Lv {p.level} · {p.xp_total} XP · 🔥 {p.current_streak}d streak
-                </div>
-              </div>
-              {activePerson === p.entity_id && (
-                <span className="ml-auto text-amber-400">✓</span>
-              )}
+            <button key={p.entity_id} type="button" aria-pressed={p.entity_id === activePerson} onClick={() => setActivePerson(p.entity_id)}
+                    className={`flex items-center gap-3 rounded-2xl p-3 text-left ${
+                      p.entity_id === activePerson ? 'bg-candle text-ember-ink' : 'bg-gray-800 hover:bg-gray-700'}`}>
+              <Face person={p} persons={persons} />
+              <span className="min-w-0">
+                <span className="block truncate text-[17px] font-bold">{p.name}</span>
+                <span className={`block text-sm ${p.entity_id === activePerson ? '' : 'text-gray-400'}`}>Level {p.level}, {p.xp_total} XP</span>
+              </span>
             </button>
           ))}
         </div>
-      </div>
+        {activePerson && (
+          <button type="button" className="btn-plain -ml-2 mt-2" onClick={() => setActivePerson(null)}>This is a shared screen</button>
+        )}
+      </Section>
 
-      {/* My Pet */}
-      <div className="bg-gray-800 rounded-xl p-5 space-y-4">
-        <h3 className="font-medium">🐾 My Pet</h3>
-        {!activePerson ? (
-          <p className="text-sm text-gray-500 italic">Select a person above to customise their pet.</p>
-        ) : (<>
-          {/* Design picker */}
-          <div>
-            <p className="text-xs text-gray-500 mb-2">Axolotl style</p>
-            <div className="grid grid-cols-2 gap-3">
+      {me ? (
+        <>
+          <Section title={`${me.name}’s pet`}>
+            <div className="mt-2 grid grid-cols-2 gap-2">
               {PET_DESIGNS.map(d => (
-                <button
-                  key={d}
-                  onClick={() => handlePickDesign(d)}
-                  className={`aspect-square rounded-lg border-2 transition-all flex flex-col items-center justify-center gap-2 py-3
-                    ${d === petData?.pet_design
-                      ? 'border-amber-400 bg-gray-700'
-                      : 'border-gray-600 hover:border-gray-500 hover:bg-gray-700'}`}
-                >
-                  <img
-                    src={PET_DESIGN_SPRITE[d]}
-                    alt={PET_DESIGN_LABEL[d]}
-                    width={80}
-                    height={80}
-                    className="pixelated"
-                    style={{ width: 80, height: 80, objectFit: 'contain' }}
-                  />
-                  <span className="text-sm text-gray-200">{PET_DESIGN_LABEL[d]}</span>
-                  {d === petData?.pet_design && (
-                    <span className="text-xs text-amber-400">✓ Selected</span>
-                  )}
+                <button key={d} type="button" aria-pressed={d === petData?.pet_design} onClick={() => handlePickDesign(d)}
+                        className={`flex flex-col items-center gap-1 rounded-2xl py-4 font-semibold ${
+                          d === petData?.pet_design ? 'bg-candle text-ember-ink' : 'bg-gray-800 hover:bg-gray-700'}`}>
+                  <img src={PET_DESIGN_SPRITE[d]} alt="" width={104} height={104} className="pixelated h-[104px] w-[104px] object-contain" />
+                  {PET_DESIGN_LABEL[d]}
                 </button>
               ))}
             </div>
-          </div>
+            <label className="mt-3 block">
+              <span className="label">Name</span>
+              <input type="text" value={petName} onChange={e => handlePetNameChange(e.target.value)} placeholder={me.name} maxLength={40} className="field" />
+            </label>
+          </Section>
 
-          {/* Pet name */}
-          <div>
-            <label className="text-xs text-gray-500 block mb-1.5">Pet name</label>
-            <input
-              type="text"
-              value={petName}
-              onChange={e => handlePetNameChange(e.target.value)}
-              placeholder={persons.find(p => p.entity_id === activePerson)?.name ?? 'Name your pet…'}
-              maxLength={40}
-              className="w-full bg-gray-700 border border-gray-600 focus:border-amber-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
-            />
-            <p className="text-xs text-gray-600 mt-1">
-              Shown in the pet house instead of the person's name. Leave blank to use the person's name.
-            </p>
-          </div>
-        </>)}
-      </div>
+          <Section title="Notifications" note={`What ${me.name} hears about. Saved as you go.`}>
+            <ul>
+              <SwitchRow art="list" label="New chore" note="When one is assigned to you" {...notif('notif_assigned')} />
+              <SwitchRow art="clock" label="Overdue chore" note="When one passes its day" {...notif('notif_overdue')} />
+              <SwitchRow art="medal" label="New badge" {...notif('notif_badge')} />
+              <SwitchRow art="coin" label="New level" {...notif('notif_levelup')} />
+              <SwitchRow art="axo" label="Your pet" note="When it has something to say, at most once a day" {...notif('notif_pet')} />
+              <SwitchRow art="bell" label="Chore reminder" {...notif('notif_reminder')}>
+                <Pick label="Which day" value={notifCfg.notif_reminder.when} onChange={set('notif_reminder', 'when')}
+                      options={[{ value: 'day_of', label: 'The same day' }, { value: 'day_before', label: 'The day before' }]} />
+                at <Pick label="Time" value={notifCfg.notif_reminder.hour} options={HOURS} onChange={set('notif_reminder', 'hour')} />
+              </SwitchRow>
+              <SwitchRow art="flame" label="Streak about to end" {...notif('notif_streak')}>
+                at <Pick label="Time" value={notifCfg.notif_streak.hour} options={HOURS} onChange={set('notif_streak', 'hour')} />
+              </SwitchRow>
+              <SwitchRow art="stats" label="The week in numbers" {...notif('notif_weekly')}>
+                <Pick label="Weekday" value={notifCfg.notif_weekly.weekday} options={WEEKDAYS} onChange={set('notif_weekly', 'weekday')} />
+                at <Pick label="Time" value={notifCfg.notif_weekly.hour} options={HOURS} onChange={set('notif_weekly', 'hour')} />
+              </SwitchRow>
+            </ul>
+            <button type="button" className="btn-quiet mt-4" onClick={handleTestNotification} disabled={testingNotify}>
+              {testingNotify ? 'Sending…' : 'Send a test'}
+            </button>
+          </Section>
+        </>
+      ) : <p className="text-gray-400">Pick a person to set up their pet and notifications.</p>}
 
-      {/* Notification Settings */}      <div className="bg-gray-800 rounded-xl p-5">
-        <h3 className="font-medium mb-1">🔔 Notifications</h3>
-        <p className="text-xs text-gray-500 mb-3">
-          {activePerson
-            ? <>Settings for <span className="text-amber-400">{persons.find(p => p.entity_id === activePerson)?.name ?? activePerson}</span>. Changes save automatically.</>
-            : 'Select a person above to configure their notification preferences.'}
-        </p>
+      <Section title="Shopping" note="The chore you get credit for when a shopping trip is finished in the Stock app.">
+        {chorePick('When the shopping is done', 'shopping_chore_id', shoppingChoreId, setShoppingChoreId)}
+        {chorePick('When it is scanned and unpacked', 'scan_chore_id', scanChoreId, setScanChoreId)}
+      </Section>
 
-        {!activePerson ? (
-          <p className="text-sm text-gray-500 italic">No person selected.</p>
-        ) : (<>
-
-        {/* Immediate notifications */}
-        <div className="divide-y divide-gray-700">
-          <NotifRow icon="🧹" label="Chore Assigned" description="When a chore is assigned to you"
-            cfgKey="notif_assigned" cfg={notifCfg.notif_assigned}
-            onChange={v => updateNotifCfg('notif_assigned', v)} />
-          <NotifRow icon="⏰" label="Chore Overdue" description="When a chore passes its due date"
-            cfgKey="notif_overdue" cfg={notifCfg.notif_overdue}
-            onChange={v => updateNotifCfg('notif_overdue', v)} />
-          <NotifRow icon="🏆" label="Achievement Unlocked" description="When you earn a new badge"
-            cfgKey="notif_badge" cfg={notifCfg.notif_badge}
-            onChange={v => updateNotifCfg('notif_badge', v)} />
-          <NotifRow icon="📈" label="Level Up" description="When you reach a new level"
-            cfgKey="notif_levelup" cfg={notifCfg.notif_levelup}
-            onChange={v => updateNotifCfg('notif_levelup', v)} />
-          <NotifRow icon="🐾" label="Pet Messages" description="When your pet has something to tell you, at most once a day"
-            cfgKey="notif_pet" cfg={notifCfg.notif_pet}
-            onChange={v => updateNotifCfg('notif_pet', v)} />
-        </div>
-
-        {/* Divider */}
-        <div className="mt-3 mb-1 text-xs text-gray-500 uppercase tracking-wider">Reminders</div>
-        <div className="divide-y divide-gray-700">
-
-          {/* Chore Reminder */}
-          <div className="py-3 space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg shrink-0">🔔</span>
-                <span className="text-sm font-medium">Chore Reminder</span>
-              </div>
-              <Toggle
-                checked={notifCfg.notif_reminder.enabled}
-                onChange={v => updateNotifCfg('notif_reminder', { ...notifCfg.notif_reminder, enabled: v })}
-              />
-            </div>
-            {notifCfg.notif_reminder.enabled && (
-              <div className="flex items-center gap-2 pl-8 flex-wrap">
-                <select
-                  value={notifCfg.notif_reminder.when}
-                  onChange={e => updateNotifCfg('notif_reminder', { ...notifCfg.notif_reminder, when: e.target.value })}
-                  className={sel}
-                >
-                  <option value="day_of">Day of</option>
-                  <option value="day_before">Day before</option>
-                </select>
-                <span className="text-xs text-gray-500">at</span>
-                <select
-                  value={notifCfg.notif_reminder.hour}
-                  onChange={e => updateNotifCfg('notif_reminder', { ...notifCfg.notif_reminder, hour: Number(e.target.value) })}
-                  className={sel}
-                >
-                  {HOURS.map(h => <option key={h.value} value={h.value}>{h.label}</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Streak Warning */}
-          <div className="py-3 space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg shrink-0">🔥</span>
-                <span className="text-sm font-medium">Streak Warning</span>
-              </div>
-              <Toggle
-                checked={notifCfg.notif_streak.enabled}
-                onChange={v => updateNotifCfg('notif_streak', { ...notifCfg.notif_streak, enabled: v })}
-              />
-            </div>
-            {notifCfg.notif_streak.enabled && (
-              <div className="flex items-center gap-2 pl-8 flex-wrap">
-                <span className="text-xs text-gray-500">Send at</span>
-                <select
-                  value={notifCfg.notif_streak.hour}
-                  onChange={e => updateNotifCfg('notif_streak', { ...notifCfg.notif_streak, hour: Number(e.target.value) })}
-                  className={sel}
-                >
-                  {HOURS.map(h => <option key={h.value} value={h.value}>{h.label}</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Weekly Summary */}
-          <div className="py-3 space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg shrink-0">📊</span>
-                <span className="text-sm font-medium">Weekly Summary</span>
-              </div>
-              <Toggle
-                checked={notifCfg.notif_weekly.enabled}
-                onChange={v => updateNotifCfg('notif_weekly', { ...notifCfg.notif_weekly, enabled: v })}
-              />
-            </div>
-            {notifCfg.notif_weekly.enabled && (
-              <div className="flex items-center gap-2 pl-8 flex-wrap">
-                <span className="text-xs text-gray-500">Every</span>
-                <select
-                  value={notifCfg.notif_weekly.weekday}
-                  onChange={e => updateNotifCfg('notif_weekly', { ...notifCfg.notif_weekly, weekday: Number(e.target.value) })}
-                  className={sel}
-                >
-                  {WEEKDAYS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-                </select>
-                <span className="text-xs text-gray-500">at</span>
-                <select
-                  value={notifCfg.notif_weekly.hour}
-                  onChange={e => updateNotifCfg('notif_weekly', { ...notifCfg.notif_weekly, hour: Number(e.target.value) })}
-                  className={sel}
-                >
-                  {HOURS.map(h => <option key={h.value} value={h.value}>{h.label}</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-        </div>
-        </>)}
-      </div>
-
-      {/* Cross-app integrations */}
-      <div className="bg-gray-800 rounded-xl p-5 space-y-3">
-        <h3 className="font-medium">🔗 Cross-app integrations</h3>
-        <p className="text-xs text-gray-500">
-          Pick which chores HA-stock credits when a shopping session finishes.
-        </p>
-
-        <div>
-          <label className="text-xs text-gray-500 block mb-1.5">Shopping chore</label>
-          <select
-            className="w-full bg-gray-700 border border-gray-600 focus:border-amber-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
-            value={shoppingChoreId}
-            onChange={async (e) => {
-              setShoppingChoreId(e.target.value);
-              await persistChoreId('shopping_chore_id', e.target.value);
-            }}
-          >
-            <option value="">— pick a chore —</option>
-            {allChores.map(c => (
-              <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="text-xs text-gray-500 block mb-1.5">Scan / unpack chore</label>
-          <select
-            className="w-full bg-gray-700 border border-gray-600 focus:border-amber-500 focus:outline-none rounded-lg px-3 py-2 text-sm"
-            value={scanChoreId}
-            onChange={async (e) => {
-              setScanChoreId(e.target.value);
-              await persistChoreId('scan_chore_id', e.target.value);
-            }}
-          >
-            <option value="">— pick a chore —</option>
-            {allChores.map(c => (
-              <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* HA Sync */}
-      <div className="bg-gray-800 rounded-xl p-5 space-y-3">
-        <h3 className="font-medium">🏠 Home Assistant Integration</h3>
-        <p className="text-sm text-gray-400">
-          Sync household members from Home Assistant Person entities.
-        </p>
-        <div className="flex gap-2 flex-wrap">
-          <button
-            onClick={handleSyncPersons}
-            disabled={syncing}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg text-sm font-medium"
-          >
-            {syncing ? 'Syncing...' : '🔄 Sync Persons from HA'}
-          </button>
-          <button
-            onClick={handleTestNotification}
-            disabled={testingNotify || !activePerson}
-            className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 rounded-lg text-sm font-medium"
-          >
-            {testingNotify ? 'Sending...' : '🔔 Test Notification'}
-          </button>
-        </div>
-        <p className="text-xs text-gray-500">
-          Test notification sends to the active person's linked devices.
-        </p>
-      </div>
-
-      {/* Danger Zone */}
-      <div className="bg-gray-800 rounded-xl p-5 border border-red-900/40 space-y-3">
-        <h3 className="font-medium text-red-400">⚠️ Danger Zone</h3>
-        <p className="text-sm text-gray-400">
-          Reset an individual person's progress. This is permanent and cannot be undone.
-        </p>
-        <div className="space-y-2">
+      <Section title="Household" note="People come from Home Assistant.">
+        <button type="button" className="btn-quiet mt-1" onClick={handleSyncPersons} disabled={syncing}>
+          {syncing ? 'Syncing…' : 'Sync people'}
+        </button>
+        <ul className="mt-3">
           {persons.map(p => (
-            <div key={p.entity_id} className="flex items-center justify-between gap-3 bg-gray-700/50 rounded-lg px-3 py-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center overflow-hidden shrink-0">
-                  {p.avatar_url ? (
-                    <img src={p.avatar_url} className="w-full h-full object-cover" alt="" />
-                  ) : (
-                    <span className="text-sm">👤</span>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-medium truncate">{p.name}</div>
-                  <div className="text-xs text-gray-500">Lv {p.level} · {p.xp_total} XP</div>
-                </div>
-              </div>
-              <button
-                onClick={() => setResetTarget(p)}
-                className="shrink-0 px-3 py-1.5 bg-red-900/60 hover:bg-red-700 border border-red-700/50 text-red-300 hover:text-white rounded-lg text-xs font-semibold transition-colors"
-              >
-                Reset
-              </button>
-            </div>
+            <li key={p.entity_id} className="flex min-h-[60px] items-center gap-3 border-b border-gray-700 py-2">
+              <Face person={p} persons={persons} size={36} />
+              <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+              <button type="button" className="btn-plain !text-late" onClick={() => reset(p)}>Start over</button>
+            </li>
           ))}
-        </div>
-      </div>
-
-      {/* About */}
-      <div className="bg-gray-800 rounded-xl p-5">
-        <h3 className="font-medium mb-2">ℹ️ About</h3>
-        <p className="text-sm text-gray-400">
-          Chores is a gamified household chore management app for Home Assistant.
-          Earn XP, level up, unlock badges, and compete on the leaderboard!
-        </p>
-        <div className="mt-3 text-xs text-gray-600">
-          Made with ❤️ for Home Assistant
-        </div>
-      </div>
-
-      {/* Reset confirmation modal */}
-      {resetTarget && (
-        <ResetConfirmModal
-          person={resetTarget}
-          onConfirm={handleResetConfirm}
-          onCancel={() => setResetTarget(null)}
-          busy={resetting}
-        />
-      )}
+        </ul>
+      </Section>
     </div>
   );
 }
-

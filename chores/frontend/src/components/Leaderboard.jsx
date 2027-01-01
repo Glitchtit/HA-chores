@@ -1,110 +1,119 @@
 import { useState, useEffect } from 'react';
 import * as api from '../api';
+import { localISODate } from '../utils/date';
+import { colorOf, firstName } from '../utils/people';
+import Face from './Face';
+import { FEET, PetWithCosmetics } from './Pet';
 
-const MONTH_NAMES = [
-  '', 'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-function periodLabel(period) {
-  try {
-    const [year, month] = period.split('-');
-    return `${MONTH_NAMES[parseInt(month)]} ${year}`;
-  } catch {
-    return period;
-  }
-}
-
-export default function Leaderboard() {
-  const [leaderboard, setLeaderboard] = useState(null);
-  const [loading, setLoading] = useState(true);
+/* This week, Monday first: one square per finished chore, in the colour of who did it. */
+function Week({ persons }) {
+  const [days, setDays] = useState({});
+  const today = new Date();
+  const dates = Array.from({ length: 7 }, (_, i) =>
+    localISODate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + i)));
+  const months = [...new Set([dates[0].slice(0, 7), dates[6].slice(0, 7)])].join();
 
   useEffect(() => {
-    api.getLeaderboard()
-      .then(setLeaderboard)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <div className="text-center py-12 text-gray-500">Loading...</div>;
-  if (!leaderboard?.entries?.length) {
-    return (
-      <div className="text-center py-12 text-gray-500">
-        <div className="text-4xl mb-2">🏆</div>
-        <p>No one on the leaderboard yet</p>
-      </div>
-    );
-  }
-
-  const medal = (rank) => rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null;
-  const podiumHeight = (rank) => rank === 1 ? 'h-28' : rank === 2 ? 'h-20' : 'h-14';
-  const label = leaderboard.period ? periodLabel(leaderboard.period) : '';
+    Promise.all(months.split(',').map(m => api.getStatsCalendar(Number(m.slice(0, 4)), Number(m.slice(5)))))
+      .then(all => setDays(Object.assign({}, ...all.map(m => m.days))))
+      .catch(() => {});
+  }, [months]);
 
   return (
-    <div className="max-w-lg mx-auto space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">🏆 Leaderboard</h2>
-        {label && <p className="text-sm text-gray-400">{label}</p>}
-      </div>
-
-      {/* Podium (top 3) */}
-      {leaderboard.entries.length >= 1 && (
-        <div className="flex justify-center items-end gap-4 py-4">
-          {[1, 0, 2].map(idx => {
-            const entry = leaderboard.entries[idx];
-            if (!entry) return <div key={idx} className="w-24" />;
-            return (
-              <div key={entry.entity_id} className="flex flex-col items-center">
-                <div className="text-3xl mb-1">{medal(entry.rank) || ''}</div>
-                <div className="text-xl mb-1">
-                  {entry.avatar_url ? (
-                    <img src={entry.avatar_url} className="w-12 h-12 rounded-full" alt="" />
-                  ) : '👤'}
-                </div>
-                <div className="text-sm font-medium text-center truncate max-w-[80px]">
-                  {entry.name}
-                </div>
-                <div className="text-xs text-amber-400 font-bold">Lv {entry.level}</div>
-                <div className={`${podiumHeight(entry.rank)} w-20 bg-gradient-to-t from-amber-700 to-amber-500 rounded-t-lg mt-2 flex items-end justify-center pb-2`}>
-                  <span className="text-xs font-bold">{entry.xp_month} XP</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Full rankings */}
-      <div className="space-y-2">
-        {leaderboard.entries.map(entry => (
-          <div key={entry.entity_id}
-            className="bg-gray-800 rounded-lg p-4 flex items-center gap-4">
-            <div className="text-lg font-bold text-gray-500 w-8 text-center">
-              {medal(entry.rank) || `#${entry.rank}`}
-            </div>
-            <div className="w-10 h-10 rounded-full bg-gray-700 flex items-center justify-center overflow-hidden">
-              {entry.avatar_url ? (
-                <img src={entry.avatar_url} className="w-full h-full object-cover" alt="" />
-              ) : (
-                <span className="text-lg">👤</span>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-medium truncate">{entry.name}</div>
-              <div className="flex gap-3 text-xs text-gray-400 mt-0.5">
-                <span>Lv {entry.level}</span>
-                <span>🔥 {entry.current_streak}d</span>
-                <span>🎖️ {entry.badges_count}</span>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-amber-400 font-bold">{entry.xp_month}</div>
-              <div className="text-xs text-gray-500">XP this month</div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <section>
+      <h2 className="text-xl font-bold">This week</h2>
+      <ol className="mt-3 grid grid-cols-7 gap-1.5">
+        {dates.map(d => {
+          const done = days[d] || [];
+          const isToday = d === localISODate();
+          return (
+            <li key={d} className={`min-h-[72px] rounded-lg bg-gray-800 p-1.5 ${isToday ? 'ring-2 ring-candle' : ''}`}>
+              <span className={`text-sm ${isToday ? 'font-bold text-candle' : 'text-gray-400'}`}>
+                {new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' })}
+              </span>
+              <span role="img" aria-label={`${done.length} done`} className="mt-1 flex flex-wrap gap-[3px]">
+                {done.map((e, i) => <i key={i} className="h-2.5 w-2.5 rounded-sm" style={{ background: colorOf(persons, e.completed_by) }} />)}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
+export default function Leaderboard({ persons }) {
+  const [entries, setEntries] = useState(null);
+  const [pets, setPets] = useState([]);
+
+  useEffect(() => {
+    api.getLeaderboard().then(b => setEntries(b.entries || [])).catch(() => setEntries([]));
+    api.getHouseholdPets().then(h => setPets(h.pets || [])).catch(() => {});
+  }, []);
+
+  if (!entries) return <p className="text-gray-400">Loading…</p>;
+  if (!entries.length) return <p className="text-gray-300">Nobody here yet. Sync the household in Settings.</p>;
+
+  const [first, second] = entries;
+  const top = Math.max(1, first.xp_month);
+  const podium = entries.length > 1 ? [entries[1], entries[0], entries[2]].filter(Boolean) : entries;
+  const gap = second ? first.xp_month - second.xp_month : 0;
+
+  return (
+    <div className="space-y-8">
+      <section>
+        <ol className="-mx-4 flex items-end justify-center gap-1.5 border-b-8 border-[#8a5230] px-4 pt-8 sm:mx-0 sm:gap-3 sm:px-10">
+          {podium.map(e => {
+            const pet = pets.find(p => p.person_id === e.entity_id);
+            const lead = e === first && e.xp_month > 0;
+            const size = lead ? 148 : 112;
+            return (
+              <li key={e.entity_id} className="flex min-w-0 max-w-[200px] flex-1 flex-col items-center text-center text-ember-ink">
+                {pet && (
+                  <div className="relative z-10" style={{ width: size, marginBottom: -size * (1 - (FEET[pet.stage] ?? 0.9)) - 2 }}>
+                    <PetWithCosmetics design={pet.pet_design} stage={pet.stage} state={lead ? 'happy' : 'idle'} className="w-full"
+                                      equipped={lead ? { ...pet.equipped, hat: { id: 'hat_crown' } } : pet.equipped} />
+                  </div>
+                )}
+                <div className="w-full px-1 pt-4"
+                     style={{ height: 76 + 70 * (e.xp_month / top), background: colorOf(persons, e.entity_id), boxShadow: 'inset 0 8px 0 rgb(255 255 255 / .35)' }}>
+                  <b className="block truncate text-lg leading-tight">{firstName(e.name)}</b>
+                  <span className="font-semibold">{e.xp_month} XP</span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {second && first.xp_month > 0 && (
+          <p className="mt-3 text-gray-300">
+            {gap === 0
+              ? `${firstName(first.name)} and ${firstName(second.name)} are level.`
+              : `${firstName(first.name)} is ${gap} XP ahead. ${firstName(second.name)} can catch up with about ${Math.ceil(gap / 10)} ${gap <= 10 ? 'chore' : 'chores'}.`}
+          </p>
+        )}
+      </section>
+
+      <Week persons={persons} />
+
+      <section>
+        <h2 className="text-xl font-bold">Everyone</h2>
+        <ul>
+          {entries.map(e => (
+            <li key={e.entity_id} className="flex min-h-[70px] items-center gap-3 border-b border-gray-700 py-2">
+              <span className="w-5 text-lg font-extrabold text-gray-400">{e.rank}</span>
+              <Face person={e} persons={persons} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[17px] font-semibold">{e.name}</span>
+                <span className="block text-sm text-gray-400">
+                  Level {e.level}, {e.current_streak} day streak, {e.badges_count} {e.badges_count === 1 ? 'badge' : 'badges'}
+                </span>
+              </span>
+              <span className="text-right"><b className="block text-lg leading-tight">{e.xp_month} XP</b>
+                <span className="text-sm text-gray-400">{e.xp_total} in all</span></span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

@@ -12,6 +12,8 @@ import PetChat from './PetChat';
 import PetJar, { JarOnShelf } from './PetJar';
 import PetGallery from './PetGallery';
 import PictureZoom from './PictureZoom';
+import Art from './Art';
+import Dialog from './Dialog';
 import PetShop from './PetShop';
 
 import houseBgDay            from '../assets/pets/house/background-day.png';
@@ -330,15 +332,9 @@ function restAnimation(state, celebrating, rhythm) {
   return `pet-breathe ${seconds}s ease-in-out ${offset}`;
 }
 
-const MOOD_TONE = {
-  ecstatic: 'text-emerald-300',
-  happy:    'text-emerald-400',
-  meh:      'text-amber-400',
-  sad:      'text-rose-400',
-};
 
 // Sprite sizing class shared by pets and mess piles
-const SPRITE_CLS = 'w-[clamp(31px,11.7vw,78px)]';
+const SPRITE_CLS = 'w-[11.7cqw]';
 
 // Default spots derived from the background image layout.
 const DEFAULT_PET_SPOTS = [
@@ -364,7 +360,6 @@ const DEFAULT_MESS_SPOTS = [
   { left: 92, top: 76 },   // fireplace hearth edge
   { left: 92, top: 90 },   // bottom-right corner
   { left: 4,  top: 92 },   // bottom-left corner
-  { left: 55, top: 10 },   // near string lights
   { left: 80, top: 38 },   // above fireplace mantle
 ];
 
@@ -381,14 +376,10 @@ function shuffle(arr) {
 
 function Bar({ value, label, color }) {
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-xs text-gray-400">
-        <span>{label}</span>
-        <span>{value}/100</span>
-      </div>
-      <div className="bg-gray-700 h-3 rounded-full overflow-hidden">
-        <div className={`${color} h-full transition-all duration-500`}
-             style={{ width: `${value}%` }} />
+    <div className="grid grid-cols-[104px_1fr] items-center gap-2.5">
+      <span>{label}</span>
+      <div className="bar" role="img" aria-label={`${value} of 100`}>
+        <i style={{ width: `${value}%`, background: color }} />
       </div>
     </div>
   );
@@ -412,21 +403,10 @@ function SpriteFrame({ design, state, stage, className = '', style = {} }) {
   );
 }
 
-function StaticPreview({ design, stage, size = 48 }) {
-  const src =
-    (stage && STAGE_SPRITES[design]?.[stage]?.idle)
-    || SPRITES[design]?.idle
-    || SPRITES.orange_black.idle;
-  return (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      className="pixelated"
-      style={{ width: `${size}px`, height: `${size}px`, objectFit: 'contain' }}
-    />
-  );
+/* One pet outside the cabin; `size` is a CSS length or pixels. */
+export function PetSprite({ design, stage, state = 'idle', size = 48 }) {
+  return <SpriteFrame design={design} stage={stage} state={state} className="block shrink-0"
+                      style={{ width: size, height: size === '100%' ? 'auto' : size }} />;
 }
 
 /* Wraps a SpriteFrame with equipped-cosmetic overlays (hat on top, particle
@@ -437,10 +417,10 @@ function StaticPreview({ design, stage, size = 48 }) {
  * flip and animation on separate elements avoids the
  * CSS-animation-vs-inline-transform conflict. */
 // Where the feet are in each stage's pictures, from the top, and how wide its shadow is
-const FEET = { egg: 0.82, baby: 0.82, teen: 0.93, adult: 0.91, mythic: 0.89 };
+export const FEET = { egg: 0.82, baby: 0.82, teen: 0.93, adult: 0.91, mythic: 0.89 };
 const SHADOW_WIDTH = { egg: '40%', baby: '50%', teen: '55%', adult: '60%', mythic: '65%' };
 
-function PetWithCosmetics({ design, state, stage, equipped, flip, animation, shadow, className = '' }) {
+export function PetWithCosmetics({ design, state, stage, equipped, flip, animation, shadow, className = '' }) {
   const hat = equipped?.hat;
   const particle = equipped?.particle;
   const hatImg = hat && COSMETIC_IMG[hat.id];
@@ -524,7 +504,7 @@ function stateFor(pet, celebrating, pettedId) {
 
 /* ── Mess pile (single large image + count badge) ─────────────────────────── */
 
-function MessPile({ category, spot }) {
+function MessPile({ category, spot, tagged }) {
   const src = MESS_IMG[category] || MESS_IMG.other;
   return (
     <div
@@ -538,8 +518,14 @@ function MessPile({ category, spot }) {
       <img
         src={src}
         alt=""
-        className={`${SPRITE_CLS} pixelated animate-[mess-jitter_2.4s_ease-in-out_infinite]`}
+        className={`${SPRITE_CLS} pixelated`}
       />
+      {tagged && (
+        <span data-keep-clear className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-candle px-2 py-0.5
+                                          text-[13px] font-bold text-ember-ink ${spot.top < 35 ? 'top-full' : 'bottom-full'}`}>
+          {CATEGORY_LABEL[category] || CATEGORY_LABEL.other}
+        </span>
+      )}
     </div>
   );
 }
@@ -604,12 +590,12 @@ function ThoughtBubble({ sceneRef, thinkers }) {
     });
     // Hats stick out above the sprite
     const head = { x: pet.left + pet.width / 2 - origin.left, y: pet.top - pet.height * 0.12 - origin.top };
-    const keepClear = [...scene.querySelectorAll('[data-keep-clear]')]
+    const keepClear = [...scene.closest('[data-cabin]').querySelectorAll('[data-keep-clear]')]
       .map(el => inScene(el.getBoundingClientRect()));
     const bubble = ref.current;
     let best = null;
     // A phone's scene is tight: a wider or narrower bubble may still fit
-    for (const maxWidth of origin.width < 450 ? [130, 160, 200, 110, 90] : [190]) {
+    for (const maxWidth of origin.width < 700 ? [170, 200, 140, 110] : [220]) {
       bubble.style.maxWidth = `${maxWidth}px`;
       const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
       const spot = placeBubble(size, origin, head, keepClear);
@@ -645,12 +631,12 @@ function ThoughtBubble({ sceneRef, thinkers }) {
     <div
       ref={ref}
       className="absolute z-[26] w-max pointer-events-none
-                 bg-gray-900/85 text-gray-100 rounded-xl px-2 py-1 text-[10px] sm:text-xs leading-snug"
+                 bg-gray-100 text-ember-ink rounded-xl rounded-bl-sm px-2.5 py-1.5 text-[13px] leading-tight"
       style={pos
         ? { left: pos.left, top: pos.top, maxWidth: pos.maxWidth }
         : { left: 0, top: 0, visibility: 'hidden' }}
     >
-      <span className="font-semibold text-orange-400">{name}</span> {icon} {thought}
+      <b>{name}</b> {icon} {thought}
     </div>
   );
 }
@@ -799,7 +785,7 @@ function LivingPets({
               animation={(!celebrating && state !== 'petted' && actionAnimation(me))
                 || restAnimation(state, celebrating, i)}
               shadow={(celebrating ? 'pet-shadow-hop 0.6s ease-in-out infinite' : shadowAnimation(me)) || ''}
-              className={SPRITE_CLS}
+              className="w-[15cqw]"
             />
           </button>
           {me.emote && (
@@ -816,7 +802,7 @@ function LivingPets({
           )}
           <div data-keep-clear className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 pointer-events-none
                           opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-            <span className="text-[9px] sm:text-[10px] bg-gray-900/80 px-1.5 py-0.5 rounded text-gray-200 whitespace-nowrap">
+            <span className="rounded bg-gray-900/80 px-1.5 py-0.5 text-xs text-gray-200 whitespace-nowrap">
               {personName}
             </span>
           </div>
@@ -870,47 +856,25 @@ function Ghost({ spot, type, index, onDragStart }) {
 /* ── Household shared summary ─────────────────────────────────────────────── */
 
 function HouseholdShared({ shared }) {
-  const nonZero = Object.entries(shared.mess_counts).filter(([, v]) => v > 0);
+  const messes = Object.entries(shared.mess_counts).filter(([, v]) => v > 0);
   return (
-    <div className="bg-gray-800 rounded-lg p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-gray-300">🏡 Common area</h3>
-        <span className="text-xs text-gray-500">Unclaimed + all overdue</span>
-      </div>
-      {nonZero.length === 0 ? (
-        <p className="text-sm text-gray-500">All clean. Nice.</p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {nonZero.map(([cat, v]) => (
-            <span key={cat} className="bg-gray-700 rounded-full px-3 py-1 text-xs flex items-center gap-1">
-              <img src={MESS_IMG[cat] || MESS_IMG.other} alt="" className="w-4 h-4 pixelated" />
-              <span className="text-gray-300">{CATEGORY_LABEL[cat]}</span>
-              <span className="text-amber-400 font-bold">×{v}</span>
-            </span>
+    <section>
+      <h2 className="text-xl font-bold">The cabin</h2>
+      <p className="mb-3 text-sm text-gray-400">
+        {messes.length === 0 ? 'Not a mess in sight.' : 'Every overdue chore leaves a pile on the floor.'}
+      </p>
+      <Bar value={shared.cleanliness} label="Tidiness" color="#8fd6fb" />
+      {messes.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-3">
+          {messes.map(([cat, v]) => (
+            <li key={cat} className="flex items-center gap-2 font-semibold">
+              <img src={MESS_IMG[cat] || MESS_IMG.other} alt="" className="pixelated h-10 w-10 object-contain" />
+              {CATEGORY_LABEL[cat]} {v > 1 && <span className="text-gray-400">{v} piles</span>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-      <Bar value={shared.cleanliness} label="🛁 Shared cleanliness" color="bg-sky-500" />
-    </div>
-  );
-}
-
-/* ── Toggle switch ────────────────────────────────────────────────────────── */
-
-function Toggle({ checked, onChange, label }) {
-  return (
-    <label className="flex items-center gap-2 cursor-pointer select-none">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative w-10 h-5 rounded-full transition-colors ${checked ? 'bg-amber-500' : 'bg-gray-600'}`}
-      >
-        <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform ${checked ? 'translate-x-5' : ''}`} />
-      </button>
-      <span className="text-xs text-gray-300">{label}</span>
-    </label>
+    </section>
   );
 }
 
@@ -918,8 +882,11 @@ function Toggle({ checked, onChange, label }) {
    Main Pet component
    ══════════════════════════════════════════════════════════════════════════════ */
 
-export default function Pet({ activePerson, persons = [], isHouseholdMode, setActivePerson }) {
+/* The cabin and the pets in it. With `sceneOnly` just the room, with `children` laid over it;
+ * otherwise the whole Pets page. */
+export default function Pet({ activePerson, persons = [], sceneOnly = false, children }) {
   const sceneRef = useRef(null);
+  const frameRef = useRef(null);
 
   const [household, setHousehold] = useState(null);
   // What each pet said when it last did a hobby: { [person_id]: { line, emoji, at } }
@@ -947,7 +914,6 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
 
   // Spot state: loaded from backend (fixed) or shuffled defaults (random)
   const [spots, setSpots] = useState(null);        // { pet: [...], mess: [...] }
-  const [spotsLoaded, setSpotsLoaded] = useState(false);
 
   // Edit mode
   const [editMode, setEditMode] = useState(false);
@@ -971,6 +937,21 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     () => new Map(persons.map(p => [p.entity_id, p])),
     [persons],
   );
+
+  // A phone shows part of the room: start where your own pet is, or in the middle
+  const arrived = !!(household && spots);
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    const centre = (at) => { frame.scrollLeft = at - frame.clientWidth / 2; };
+    centre(frame.scrollWidth / 2);
+    // The pets get their places right after this render, before the next frame
+    const raf = requestAnimationFrame(() => {
+      const pet = activePerson && frame.querySelector(`[data-pet="${CSS.escape(activePerson)}"]`);
+      if (pet) centre(pet.offsetLeft);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [subTab, arrived, activePerson]);
 
   /* ── Load sun state (on mount + every 5 min) ───────────────────────────── */
   useEffect(() => {
@@ -1000,8 +981,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
       })
       .catch(() => {
         setSpots({ pet: shuffle(DEFAULT_PET_SPOTS), mess: shuffle(DEFAULT_MESS_SPOTS) });
-      })
-      .finally(() => setSpotsLoaded(true));
+      });
   }, []);
 
   /* ── Load household data ───────────────────────────────────────────────── */
@@ -1228,143 +1208,12 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
     season: getCurrentSeason(), isDay, isRaining, theme: myPet?.equipped?.background?.id,
   });
 
-  if (!spotsLoaded) return <div className="text-gray-400 text-sm">Loading…</div>;
-
-  /* ── Tab strip (House / Chat / Gallery / Shop / Wardrobe) ───────────────────────────────── */
-  const tabStrip = (
-    <div className="flex gap-1 bg-gray-800 rounded-xl p-1 text-xs sm:text-sm">
-      {[
-        { id: 'house', label: '🏠 House' },
-        ...(alive ? [{ id: 'chat', label: '💬 Chat', dot: unread }] : []),
-        ...(alive ? [{ id: 'gallery', label: '🖼️ Gallery' }] : []),
-        { id: 'shop', label: '🛒 Shop' },
-        { id: 'wardrobe', label: '👕 Wardrobe' },
-      ].map(t => (
-        <button
-          key={t.id}
-          onClick={() => setSubTab(t.id)}
-          className={`flex-1 rounded-lg px-1 sm:px-3 py-1.5 transition-colors ${
-            subTab === t.id
-              ? 'bg-orange-500 text-white'
-              : 'text-gray-300 hover:bg-gray-700'
-          }`}
-        >
-          {t.label}
-          {t.dot && (
-            <span role="img" aria-label="unread message"
-                  className="inline-block w-2 h-2 ml-1 rounded-full bg-red-500 align-middle" />
-          )}
-        </button>
-      ))}
-    </div>
-  );
-
-  if (subTab === 'chat' && alive) {
-    const pet = myPet || household.pets[0];
-    return (
-      <div className="space-y-4 max-w-2xl mx-auto">
-        {tabStrip}
-        <div className="flex flex-wrap gap-2">
-          {household.pets.map(p => (
-            <button
-              key={p.person_id}
-              type="button"
-              aria-pressed={p.person_id === pet.person_id}
-              onClick={() => setViewedPerson(p.person_id)}
-              className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm ${
-                p.person_id === pet.person_id ? 'bg-gray-700 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-              }`}
-            >
-              <StaticPreview design={p.pet_design} stage={p.stage} size={24} />
-              {petName(p)}
-            </button>
-          ))}
-        </div>
-        <PetChat key={pet.person_id} pet={pet} petName={petName(pet)}
-                 activePerson={activePerson} onChange={load} />
-      </div>
-    );
-  }
-
-  if (subTab === 'gallery' && alive) {
-    return (
-      <div className="space-y-4 max-w-3xl mx-auto">
-        {tabStrip}
-        <PetGallery nameOf={nameOf} onFloor={household.floor_paintings.length} onChange={load} />
-      </div>
-    );
-  }
-
-  if (subTab !== 'house') {
-    return (
-      <div className="space-y-4 max-w-3xl mx-auto">
-        {tabStrip}
-        <PetShop
-          // your own shop, whichever pet you last tapped; on a shared screen, the tapped pet's
-          personId={activePerson || viewedPerson}
-          viewMode={subTab}
-          onChange={load}
-        />
-      </div>
-    );
-  }
-
-  /* ── Render ────────────────────────────────────────────────────────────── */
-  return (
-    <div className="space-y-4 max-w-2xl mx-auto">
-
-      {tabStrip}
-      {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
-
-      {/* Toggle bar */}
-      <div className="flex items-center justify-between">
-        <Toggle
-          checked={editMode}
-          onChange={v => v ? enterEdit() : saveEdit()}
-          label="Change placement"
-        />
-        {editMode && (
-          <div className="flex gap-2">
-            <button onClick={resetToDefaults}
-                    className="text-[11px] bg-gray-700 hover:bg-gray-600 px-2.5 py-1 rounded text-gray-300">
-              ↺ Reset
-            </button>
-            <button onClick={cancelEdit}
-                    className="text-[11px] bg-gray-700 hover:bg-gray-600 px-2.5 py-1 rounded text-gray-300">
-              ✕ Cancel
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Nameplate placement controls (v0.7.0) — only in edit mode */}
-      {editMode && (() => {
-        const myPlate = placedNameplates.find((n) => n.person_id === activePerson);
-        const equipped = household?.pets?.find((p) => p.person_id === activePerson)?.equipped?.nameplate;
-        if (!myPlate && !equipped) return null;
-        return (
-          <div className="flex items-center gap-2 text-[11px]">
-            {myPlate ? (
-              <button onClick={handleRemoveMyNameplate}
-                      className="bg-rose-900/40 hover:bg-rose-800/60 border border-rose-700 text-rose-200 px-2.5 py-1 rounded">
-                🗑️ Remove my nameplate
-              </button>
-            ) : (
-              <button onClick={handlePlaceMyNameplate}
-                      className="bg-orange-500 hover:bg-orange-400 text-white px-2.5 py-1 rounded">
-                📍 Place my nameplate
-              </button>
-            )}
-            {myPlate && <span className="text-gray-500">drag to move</span>}
-          </div>
-        );
-      })()}
-
-      {/* House scene */}
-      <div className="bg-gray-800 rounded-lg p-2 sm:p-4">
+  const room = (
+    <div className="relative" data-cabin>
+      <div ref={frameRef} className="room-frame">
         <div
           ref={sceneRef}
-          className={`relative aspect-[4/3] rounded-md overflow-hidden bg-gray-900 ${editMode ? 'ring-2 ring-amber-400/40' : ''}`}
+          className="room"
           style={{
             backgroundImage: `url(${
               // v0.7.0: an equipped 'background' cosmetic for the viewed person
@@ -1391,11 +1240,6 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 <Ghost key={`mg-${i}`} spot={spot} type="mess" index={i}
                        onDragStart={(e, t, idx) => setDragging({ type: t, index: idx })} />
               ))}
-              <div className="absolute inset-x-0 bottom-2 z-30 flex justify-center pointer-events-none">
-                <span className="pointer-events-auto text-[10px] sm:text-xs bg-gray-900/80 text-gray-300 px-3 py-1.5 rounded-lg">
-                  Drag 🐾 pet, 🗑️ mess or 🏷️ nameplate sprites to reposition
-                </span>
-              </div>
             </>
           ) : household && displaySpots ? (
             /* ── Normal mode: live pets + mess piles ───────────────────── */
@@ -1408,10 +1252,11 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                     key={`${cat}-${j}`}
                     category={cat}
                     spot={displaySpots.mess[i % displaySpots.mess.length]}
+                    tagged={j === 0}
                   />
                 ))
               }
-
+    
               {household.framed && (
                 <WallFrame painting={household.framed} isDay={isDay}
                            onOpen={e => paintingView(household.framed, e.currentTarget, `by ${nameOf(household.framed.person_id)}`)} />
@@ -1420,7 +1265,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
               {placePapers(household.floor_paintings).map(({ painting, spot }) => (
                 <LoosePaper key={painting.id} painting={painting} spot={spot} onPickUp={() => pickUp(painting)} />
               ))}
-
+    
               <LivingPets
                 sceneRef={sceneRef}
                 pets={atHome}
@@ -1438,21 +1283,13 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
                 onPetClick={handlePetClick}
                 onHobby={handleHobby}
               />
-
+    
               {thinkers.length > 0 && <ThoughtBubble sceneRef={sceneRef} thinkers={thinkers} />}
-
-              {/* Mood badge */}
-              {myPet && (
-                <div data-keep-clear className="absolute z-[24] top-2 left-2 text-xs uppercase tracking-widest bg-gray-900/70 px-2 py-0.5 rounded">
-                  <span className={MOOD_TONE[myPet.mood] || 'text-gray-300'}>{myPet.mood}</span>
-                </div>
-              )}
-
             </>
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-gray-500 text-sm">Loading…</div>
+            null
           )}
-
+    
           {/* Placed nameplates (v0.7.0) — visible to all; owner can drag in edit
               mode, so this layer renders in both edit and normal mode. */}
           {placedNameplates.map((np) => {
@@ -1479,7 +1316,7 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
               >
                 <div className="relative">
                   {img ? (
-                    <img src={img} alt="" className="pixelated w-[clamp(48px,18vw,128px)]"
+                    <img src={img} alt="" className="pixelated w-[18cqw]"
                          style={{ objectFit: 'contain' }} />
                   ) : (
                     <div className="bg-gray-700 text-gray-100 px-3 py-1 rounded text-xs">
@@ -1497,55 +1334,128 @@ export default function Pet({ activePerson, persons = [], isHouseholdMode, setAc
           })}
         </div>
       </div>
-
-      {jarOpen && !editMode && household && <PetJar count={household.bubbles} nameOf={nameOf} />}
-
-      {/* Personal stats */}
-      {!editMode && myPet && (
-        <div className="bg-gray-800 rounded-lg p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm text-gray-300">
-            <StaticPreview design={myPet.pet_design} stage={myPet.stage} size={32} />
-            <span className="font-semibold">{myPet.pet_name || personsById.get(viewedPerson)?.name || 'Your pet'}</span>
-            {myPet.stage && (
-              <span className="text-[10px] uppercase tracking-wider bg-gray-700 text-gray-200 px-1.5 py-0.5 rounded">
-                {myPet.stage}
-              </span>
-            )}
-            <span className={`ml-auto text-xs uppercase ${MOOD_TONE[myPet.mood] || 'text-gray-400'}`}>
-              {myPet.mood}
-            </span>
-          </div>
-          <Bar value={myPet.happiness}   label="❤️ Happiness"   color="bg-pink-500" />
-          <Bar value={myPet.cleanliness} label="🛁 Cleanliness" color="bg-sky-500" />
-          {myPet.mind && (
-            <>
-              <Bar value={myPet.mind.company} label="💬 Company" color="bg-amber-500" />
-              {myPet.mind.away && (
-                <p className="text-sm text-gray-300">
-                  🧭 Out exploring {myPet.mind.away.name} {myPet.mind.away.emoji}
-                  <span className="block text-xs text-gray-500">
-                    Back around {new Date(`${myPet.mind.away.until.replace(' ', 'T')}Z`)
-                      .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </p>
-              )}
-              {myPet.mind.want && (
-                <p className="text-sm text-gray-300">
-                  🌠 Wants: {myPet.mind.want}
-                  <span className="block text-xs text-gray-500">{myPet.mind.want_hint}</span>
-                </p>
-              )}
-              <button type="button" onClick={() => setSubTab('chat')}
-                      className="w-full bg-gray-700 hover:bg-gray-600 rounded-xl px-3 py-2 text-sm text-gray-200">
-                💬 Chat with {petName(myPet)}
-              </button>
-            </>
-          )}
-        </div>
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[27] h-28 bg-gradient-to-b from-gray-900/80 to-transparent" />
+      {children && <div data-keep-clear className="absolute inset-x-4 top-3 z-[28] lg:inset-x-6 lg:top-5">{children}</div>}
+      {zoomed && <PictureZoom {...zoomed} onClose={() => setZoomed(null)} />}
+      {jarOpen && household && (
+        <Dialog title="Bubble jar" onClose={() => setJarOpen(false)}><PetJar count={household.bubbles} nameOf={nameOf} /></Dialog>
       )}
+    </div>
+  );
+  if (sceneOnly) return room;
 
-      {/* Shared household summary */}
-      {!editMode && household && <HouseholdShared shared={household.shared} />}
+  const pet = myPet || household?.pets?.[0];
+
+  if (subTab !== 'house' && household) {
+    return (
+      <div className="page">
+        <button type="button" className="btn-plain -ml-2" onClick={() => setSubTab('house')}>‹ Back to the cabin</button>
+        <h1 className="mb-4 text-3xl font-extrabold">{{ chat: 'Chat', gallery: 'Gallery', shop: 'Shop', wardrobe: 'Wardrobe' }[subTab]}</h1>
+        {subTab === 'chat' && (
+          <>
+            <PetTabs pets={household.pets} current={pet.person_id} nameOf={petName} onPick={setViewedPerson} />
+            <PetChat key={pet.person_id} pet={pet} petName={petName(pet)} activePerson={activePerson} onChange={load} />
+          </>
+        )}
+        {subTab === 'gallery' && (
+          <PetGallery nameOf={nameOf} onFloor={household.floor_paintings.length} onChange={load} />
+        )}
+        {(subTab === 'shop' || subTab === 'wardrobe') && (
+          // your own shop, whichever pet you last tapped; on a shared screen, the tapped pet's
+          <PetShop key={subTab} personId={activePerson || pet?.person_id} viewMode={subTab} onChange={load} />
+        )}
+      </div>
+    );
+  }
+
+  const myPlate = placedNameplates.find(n => n.person_id === activePerson);
+  const canPlace = household?.pets?.find(p => p.person_id === activePerson)?.equipped?.nameplate;
+
+  return (
+    <div className="scene-page">
+      {room}
+      <div className="sheet space-y-7">
+        {editMode ? (
+          <section className="space-y-4">
+            <h1 className="text-[27px] font-extrabold leading-tight">Move things around</h1>
+            <p className="text-gray-300">Drag the pets and the piles to where they should stand{myPlate ? ', and your nameplate too' : ''}.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-main" onClick={saveEdit}>Save</button>
+              <button type="button" className="btn-quiet" onClick={cancelEdit}>Cancel</button>
+              {myPlate
+                ? <button type="button" className="btn-quiet" onClick={handleRemoveMyNameplate}>Remove nameplate</button>
+                : canPlace && <button type="button" className="btn-quiet" onClick={handlePlaceMyNameplate}>Add nameplate</button>}
+              <button type="button" className="btn-quiet" onClick={resetToDefaults}>Put all back</button>
+            </div>
+          </section>
+        ) : pet && (
+          <section className="space-y-3">
+            {household.pets.length > 1 && (
+              <PetTabs pets={household.pets} current={pet.person_id} nameOf={petName} onPick={setViewedPerson} />
+            )}
+            <div className="flex items-center gap-3">
+              <PetSprite design={pet.pet_design} stage={pet.stage} size={72} />
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-[27px] font-extrabold leading-tight">{petName(pet)}</h1>
+                <p className="text-gray-400">{STAGE_LABEL[pet.stage] || 'Axolotl'}, {pet.mood}</p>
+              </div>
+              {pet.mind && (
+                <button type="button" className="btn-main relative min-w-[96px]" onClick={() => setSubTab('chat')}>
+                  Chat
+                  {unread && <span role="img" aria-label="unread message"
+                                   className="absolute -right-1 -top-1 h-4 w-4 rounded-full border-2 border-gray-900 bg-gill" />}
+                </button>
+              )}
+            </div>
+            <Bar value={pet.happiness} label="Happiness" color="#f99ab8" />
+            <Bar value={pet.cleanliness} label="Cleanliness" color="#8fd6fb" />
+            {pet.mind && <Bar value={pet.mind.company} label="Company" color="#ffb84d" />}
+            {pet.mind?.away && (
+              <p>
+                Out exploring {pet.mind.away.name}, back around {new Date(`${pet.mind.away.until.replace(' ', 'T')}Z`)
+                  .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+              </p>
+            )}
+            {pet.mind?.want && (
+              <p>Wants: {pet.mind.want}<span className="block text-sm text-gray-400">{pet.mind.want_hint}</span></p>
+            )}
+          </section>
+        )}
+        {!editMode && (
+          <div className="grid grid-flow-col auto-cols-fr gap-2">
+            {[...(alive ? [['gallery', 'painting', 'Gallery']] : []), ['shop', 'shop', 'Shop'], ['wardrobe', 'wardrobe', 'Wardrobe']]
+              .map(([id, art, label]) => (
+                <button key={id} type="button" onClick={() => setSubTab(id)}
+                        className="flex flex-col items-center gap-1 rounded-2xl bg-gray-800 py-3 font-semibold hover:bg-gray-700">
+                  <Art name={art} size={48} />{label}
+                </button>
+              ))}
+          </div>
+        )}
+        {!editMode && spots && (
+          <button type="button" className="btn-plain -ml-2" onClick={enterEdit}>Move things around</button>
+        )}
+      </div>
+      {!editMode && household && (
+        <div className="side px-4 pb-10 lg:px-6 lg:pt-7"><HouseholdShared shared={household.shared} /></div>
+      )}
+    </div>
+  );
+}
+
+const STAGE_LABEL = { egg: 'Still an egg', baby: 'Just hatched', teen: 'Growing up', adult: 'Grown up', mythic: 'Mythic' };
+
+function PetTabs({ pets, current, nameOf, onPick }) {
+  return (
+    <div className="strip -mx-4 mb-3 px-4 pb-1">
+      {pets.map(p => (
+        <button key={p.person_id} type="button" aria-pressed={p.person_id === current} onClick={() => onPick(p.person_id)}
+                className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3 font-semibold ${
+                  p.person_id === current ? 'bg-candle text-ember-ink' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}>
+          <PetSprite design={p.pet_design} stage={p.stage} size={30} />
+          {nameOf(p)}
+        </button>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api';
+import Art from './Art';
+import Dialog from './Dialog';
 
 export default function ClassPickerModal({ personId, onDone }) {
   const [catalog, setCatalog] = useState(null);
@@ -10,7 +12,7 @@ export default function ClassPickerModal({ personId, onDone }) {
   useEffect(() => {
     api.getClassCatalog()
       .then(setCatalog)
-      .catch(() => setError('Failed to load classes'));
+      .catch(() => setError('Could not load the classes'));
   }, []);
 
   const handlePick = async (classId) => {
@@ -26,67 +28,33 @@ export default function ClassPickerModal({ personId, onDone }) {
       // Hold the choice briefly so the user sees the highlight, then dismiss
       setTimeout(() => onDone?.(), 400);
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Failed to set class');
+      setError(e?.response?.data?.detail || 'Could not set the class');
       setBusy(false);
       setChosen(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="bg-gray-900 border border-orange-500/40 rounded-2xl max-w-2xl w-full p-6 shadow-2xl">
-        <div className="text-center space-y-1 mb-5">
-          <div className="text-4xl">🌟</div>
-          <h2 className="text-xl font-display text-orange-400">Pick a Class</h2>
-          <p className="text-sm text-gray-400">
-            You reached Level 5. Specialize for a category bonus — you can switch later for free.
-          </p>
-        </div>
-
-        {error && (
-          <div className="bg-rose-900/40 border border-rose-700 text-rose-200 text-sm rounded-lg px-3 py-2 mb-4">
-            {error}
-          </div>
-        )}
-
-        {!catalog ? (
-          <div className="text-gray-400 text-sm text-center py-6">Loading classes…</div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {catalog.classes.map((c) => {
-              const isChosen = chosen === c.id;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => handlePick(c.id)}
-                  disabled={busy}
-                  className={`text-left rounded-xl border p-3 transition-all ${
-                    isChosen
-                      ? 'border-orange-400 bg-orange-500/20'
-                      : 'border-gray-700 bg-gray-800 hover:border-orange-400/60 hover:bg-gray-800/80'
-                  } ${busy && !isChosen ? 'opacity-50' : ''}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">{c.icon}</span>
-                    <span className="font-semibold text-gray-100">{c.name}</span>
-                  </div>
-                  <div className="mt-1 text-xs text-gray-400">{c.description}</div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="mt-5 text-center">
-          <button
-            onClick={() => onDone?.()}
-            disabled={busy}
-            className="text-xs text-gray-500 hover:text-gray-300"
-          >
-            Decide later
+    <Dialog title="Pick a class" onClose={() => onDone?.()} wide>
+      <p className="-mt-2 mb-4 text-gray-300">
+        You reached level 5. A class gives a bonus in one kind of chore, and you can switch later for free.
+      </p>
+      {error && <p role="alert" className="mb-3 text-late">{error}</p>}
+      {!catalog && !error && <p className="py-6 text-gray-400">Loading…</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {catalog?.classes.map(c => (
+          <button key={c.id} type="button" onClick={() => handlePick(c.id)} disabled={busy}
+                  className={`flex items-center gap-3 rounded-2xl p-3 text-left ${
+                    chosen === c.id ? 'bg-candle text-ember-ink' : 'bg-gray-700 hover:bg-gray-600 disabled:opacity-50'}`}>
+            <Art icon={c.icon} />
+            <span>
+              <span className="block text-[17px] font-bold">{c.name}</span>
+              <span className={`block text-sm ${chosen === c.id ? '' : 'text-gray-300'}`}>{c.description}</span>
+            </span>
           </button>
-        </div>
+        ))}
       </div>
-    </div>
+      <button type="button" className="btn-plain mt-3 w-full" onClick={() => onDone?.()} disabled={busy}>Decide later</button>
+    </Dialog>
   );
 }

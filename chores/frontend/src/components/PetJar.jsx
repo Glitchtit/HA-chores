@@ -32,21 +32,20 @@ export default function PetJar({ count, nameOf }) {
   }, [count]);
 
   return (
-    <section aria-label="Bubble jar" className="bg-gray-800 rounded-lg p-4 space-y-3">
-      <h3 className="text-sm font-semibold text-gray-300">🫧 Bubble jar</h3>
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+    <section aria-label="Bubble jar" className="space-y-3">
+      {error && <p role="alert" className="text-late">{error}</p>}
       {bubbles?.length === 0 && (
-        <p className="text-sm text-gray-500">
+        <p className="text-gray-500">
           Empty so far. Every few evenings a pet catches the day in a bubble that never pops.
         </p>
       )}
       {bubbles?.map((b, i) => (
         <details key={`${b.day}-${b.person_id}`} open={i === 0}>
-          <summary className="text-sm text-gray-300 cursor-pointer">
+          <summary className="text-gray-300 cursor-pointer">
             {new Date(`${b.day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            <span className="text-gray-500"> · caught by {nameOf(b.person_id)}</span>
+            <span className="text-gray-400">, caught by {nameOf(b.person_id)}</span>
           </summary>
-          <ul className="mt-2 space-y-2 text-sm text-gray-300">
+          <ul className="mt-2 space-y-2 text-gray-300">
             {b.moments.map((m, j) => (
               <li key={`m${j}`} className="flex gap-2">
                 <span aria-hidden className="w-5 shrink-0 text-center">{m.emoji || '•'}</span>

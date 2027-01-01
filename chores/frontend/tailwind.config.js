@@ -7,36 +7,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: {
-          orange:      'var(--brand-orange)',
-          'orange-600':'var(--brand-orange-600)',
-          'orange-400':'var(--brand-orange-400)',
-          'orange-300':'var(--brand-orange-300)',
-          'orange-100':'var(--brand-orange-100)',
-          cobalt:      'var(--brand-cobalt)',
-          'cobalt-600':'var(--brand-cobalt-600)',
-          'cobalt-400':'var(--brand-cobalt-400)',
-          'cobalt-300':'var(--brand-cobalt-300)',
-          'cobalt-100':'var(--brand-cobalt-100)',
+        // Night plum, from the cabin after dark. 900 is the page, 800 a raised surface.
+        gray: {
+          100: '#fff1e3', 200: '#f3ddd0', 300: '#e6c9bc', 400: '#d3a99c', 500: '#b58c80',
+          600: '#6b4350', 700: '#472a36', 800: '#3a222d', 900: '#24151d', 950: '#190d14',
         },
-        semantic: {
-          success: 'var(--success)',
-          warning: 'var(--warning)',
-          danger:  'var(--danger)',
-          info:    'var(--info)',
-        },
-        'xp-gold':      'var(--xp-gold)',
-        'xp-gold-soft': 'var(--xp-gold-soft)',
+        ember: { DEFAULT: '#ff8b3d', dark: '#c95a1c', ink: '#35130a' }, // the one main action
+        candle: '#ffd27a', // what is selected, and what you earn
+        ice: '#8fd6fb',    // other people
+        gill: '#f99ab8',
+        late: '#ff9d80',
       },
       fontFamily: {
-        sans:    ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        display: ['Space Grotesk', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        body:    ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono:    ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
-      },
-      borderRadius: {
-        xl:   '12px',
-        '2xl':'16px',
+        sans: ['Gabarito', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
     },
   },
