@@ -1,7 +1,7 @@
 ## 0.22.0
 
 - A new look, built around the cabin. It is now the first thing you see on Today, with your pets in it, the whole room also on a phone, and a pile for every kind of overdue chore
-- Over 75 new pixel-art pictures for chores, badges, quests and power-ups, and four seasonal bosses. Pick a picture when you add a chore, or keep using any emoji
+- Over 85 new pixel-art pictures for chores, badges, quests and power-ups, and four seasonal bosses. Pick a picture when you add a chore, or keep using any emoji
 - Five tabs instead of eight: Today, Chores, Pets, Scores and Settings. My Chores is part of Today: what you have done, Undo, Skip and what is coming up. The leaderboard, stats and achievements are in Scores
 - In a boss week the boss takes over the cabin, with the chores that hurt it at the top of your list
 - Press Done and the chore flies into the cabin. The confetti, glowing borders and shimmer are gone; levels, badges and a beaten boss still get a screen of their own, and several at once share one page

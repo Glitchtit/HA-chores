@@ -10,6 +10,10 @@ test('an emoji finds its sprite with and without the variation selector', () => 
   assert.equal(artFor('🔥'), 'flame');
 });
 
+test('of several emoji, the last one with a sprite counts', () => {
+  assert.deepEqual(['🧦🧺', '🧴👕', '🧽🥣', '🧑‍🔧'].map(artFor), ['laundry', 'laundry', 'dishes', 'wrench']);
+});
+
 test('an unknown or missing emoji has none', () => {
   assert.equal(artFor('🦖'), null);
   assert.equal(artFor(null), null);
