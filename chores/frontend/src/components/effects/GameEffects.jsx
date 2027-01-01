@@ -3,11 +3,12 @@
  *
  * `triggerEffects(result, { icon, from })` after completing one: the chore's sprite flies from
  * the button into the cabin (or at the boss, or to the Today tab when no scene is on screen),
- * the XP floats up, and a level, badge or power-up gets a screen of its own.
+ * the XP floats up, and a level, badge or power-up gets a screen of its own. Several at once share one.
  */
 import { createContext, useContext, useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { getPendingCelebrations, ackPendingCelebrations } from '../../api';
 import { seasonOf } from '../../utils/art';
+import { summaryRows, usesText } from '../../utils/moments';
 import Art, { artUrl } from '../Art';
 import ClassPickerModal from '../ClassPickerModal';
 
@@ -29,9 +30,11 @@ const centreOf = (el) => {
 
 function Moment({ label, stars = false, action = 'Nice', onDone, children }) {
   const ref = useRef(null);
+  const button = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el.open) el.showModal();
+    button.current.focus(); // the browser would pick a scrolling list before it
     return () => el.close();
   }, []);
   const [sky] = useState(() => Array.from({ length: 14 }, () => ({
@@ -47,7 +50,7 @@ function Moment({ label, stars = false, action = 'Nice', onDone, children }) {
         ))}
         <div className="animate-level-up-enter relative w-full max-w-sm">
           {children}
-          <button type="button" autoFocus onClick={onDone} className="btn-main mt-8 w-full">{action}</button>
+          <button ref={button} type="button" onClick={onDone} className="btn-main mt-8 w-full">{action}</button>
         </div>
       </div>
     </dialog>
@@ -71,6 +74,26 @@ function MonthEnd({ monthName, entries, onDone }) {
           </li>
         ))}
       </ol>
+    </Moment>
+  );
+}
+
+/* More than one thing at once: all of it on one page. */
+function Summary({ items, onDone }) {
+  return (
+    <Moment label="What you earned" stars onDone={onDone}>
+      <h2 className="text-4xl font-extrabold leading-none">Look at all this</h2>
+      <ul className="mt-6 max-h-[60vh] overflow-y-auto text-left">
+        {summaryRows(items).map(({ key, title, note, art, icon }) => (
+          <li key={key} className="flex items-center gap-4 border-b border-gray-700 py-3 last:border-0">
+            <Art name={art} icon={icon} size={56} className="shrink-0" />
+            <div className="min-w-0">
+              <h3 className="text-xl font-bold leading-tight">{title}</h3>
+              <p className="mt-0.5 text-gray-300">{note}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Moment>
   );
 }
@@ -100,7 +123,7 @@ function ModalFor({ item, onDone }) {
           <Big>{item.name}</Big>
           <Small>{item.description}</Small>
           <p className="mt-1 text-gray-400">
-            Good for {item.uses_remaining === 1 ? 'one use' : `${item.uses_remaining} uses`}, for 7 days.
+            {usesText(item)}
           </p>
         </Moment>
       );
@@ -151,10 +174,13 @@ export function GameEffectsProvider({ children }) {
     show({ icon, x: a.x, y: a.y, dx: b.x - a.x, dy: Math.max(b.y, -60) - a.y }, 560);
   }, [show]);
 
-  const dismissModal = useCallback(() => {
-    queue[0]?.onSeen?.();
-    setQueue(prev => prev.slice(1));
-  }, [queue]);
+  // Picking a class is a question, not news: it waits for its own turn
+  const news = queue.filter(m => m.type !== 'classpick');
+  const showing = news.length ? news : queue.slice(0, 1);
+  const dismiss = () => {
+    showing.forEach(m => m.onSeen?.());
+    setQueue(prev => prev.filter(m => !showing.includes(m)));
+  };
 
   // Celebrations recorded while nobody was looking (a shopping hook, or done outside the app)
   useEffect(() => {
@@ -210,7 +236,9 @@ export function GameEffectsProvider({ children }) {
           </div>
         )))}
       </div>
-      {queue[0] && <ModalFor key={queue[0].key} item={queue[0]} onDone={dismissModal} />}
+      {showing.length > 1
+        ? <Summary items={showing} onDone={dismiss} />
+        : showing[0] && <ModalFor key={showing[0].key} item={showing[0]} onDone={dismiss} />}
     </GameEffectsContext.Provider>
   );
 }

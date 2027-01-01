@@ -4,7 +4,7 @@
 - Over 75 new pixel-art pictures for chores, badges, quests and power-ups, and four seasonal bosses. Pick a picture when you add a chore, or keep using any emoji
 - Five tabs instead of eight: Today, Chores, Pets, Scores and Settings. My Chores is part of Today: what you have done, Undo, Skip and what is coming up. The leaderboard, stats and achievements are in Scores
 - In a boss week the boss takes over the cabin, with the chores that hurt it at the top of your list
-- Press Done and the chore flies into the cabin. The confetti, glowing borders and shimmer are gone; levels, badges and a beaten boss still get a screen of their own
+- Press Done and the chore flies into the cabin. The confetti, glowing borders and shimmer are gone; levels, badges and a beaten boss still get a screen of their own, and several at once share one page
 - On a shared screen you can now mark a chore done and say who did it
 - Done no longer asks when you finished another chore within the hour. Undo is there if you tapped the wrong one
 - Pets and piles always stand somewhere that makes sense: on the floor, and pets also on the windowsill, in their bed or up in the loft. Moving them by hand is gone
