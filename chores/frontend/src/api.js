@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { localISODate } from './utils/date.js';
+import { pickOpenInstance } from './utils/quickDone.js';
 
 // Derive ingress base path from current URL — works even if nginx sub_filter
 // fails to inject the meta tag. Under HA ingress the pathname is
@@ -46,12 +47,16 @@ export const undoInstance = (id) => api.post(`/assignments/${id}/undo`, {}).then
 export const assignInstance = (id, personId, assignedBy = null) =>
   api.post(`/assignments/${id}/assign`, { person_id: personId, assigned_by: assignedBy }).then(r => r.data);
 
-/** Done right now, for a chore that was not on today's list; Undo takes it away again. */
+/** Done right now. An open occurrence (one a helper ticked, or a late one) is
+ *  finished as is and Undo puts it back; otherwise a new one is added, and Undo
+ *  takes it away again. */
 export const doNow = async (choreId, personId) => {
-  const instance = await createInstance({
-    chore_id: choreId, due_date: localISODate(), assigned_to: personId, created_by: personId,
+  const today = localISODate();
+  const open = pickOpenInstance(await getTodayInstances(), choreId, personId, today);
+  const instance = open || await createInstance({
+    chore_id: choreId, due_date: today, assigned_to: personId, created_by: personId,
   });
-  return completeInstance(instance.id, personId, '', true, true);
+  return completeInstance(instance.id, personId, '', !open, true);
 };
 
 // ── Persons ─────────────────────────────────────────────────────────────────
