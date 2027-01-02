@@ -1,3 +1,10 @@
+## 0.23.4
+
+- Chores set to every other Friday stay fortnightly over the new year. 2026 had 53 weeks, so odd-week chores were due on 1 and 8 January and even-week ones waited three weeks. The wrong 8 January chore made ahead of time is removed, unless someone already ticked a task on it. The choices are now called "Every other Friday (A)" and "(B)"
+- A New Year badge earned between midnight and 2 am on 1 January is no longer taken away at the next start
+- Done now finishes the chore that is already open, such as one a helper ticked a task on or a late one a boss wants, instead of adding another. The helper gets their share, and Undo puts the chore back
+- Undoing a chore done with help says the whole XP taken back, the helpers' share included
+
 ## 0.23.3
 
 - Everyone has the colour of their pet, orange or blue, in the calendar, the standings and everywhere else. Two people with the same pet get different shades of it

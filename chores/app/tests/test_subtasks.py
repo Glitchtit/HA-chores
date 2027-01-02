@@ -180,6 +180,15 @@ def test_helper_gets_a_share_and_undo_takes_it_back(client, tmp_db):
     assert _complete(client, inst)["helpers"][0]["xp"] == 6
 
 
+def test_undo_says_the_helpers_xp_is_taken_back_too(client, tmp_db):
+    # WRE-1356: xp_removed was the presser's 14 only.
+    inst = _schedule(client, _shared_chore(client)["id"])
+    _tick(client, inst, "Dishes", person="person.b")
+    assert _complete(client, inst)["helpers"][0]["xp"] == 6
+    assert client.post(f"/api/assignments/{inst}/undo", json={}).json()["xp_removed"] == 20
+    assert _xp(tmp_db, "person.a") == _xp(tmp_db, "person.b") == 0
+
+
 def test_quick_done_on_the_ticked_occurrence_pays_the_helper(client, tmp_db):
     # Quick Done finishes the open occurrence B ticked (WRE-1351), as the
     # Dashboard sends it: shown in the app, kept on undo.

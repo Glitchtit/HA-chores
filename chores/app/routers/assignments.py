@@ -525,10 +525,13 @@ async def undo_instance(instance_id: int, body: InstanceUndo):
         try:
             snap = json.loads(row["undo"])
             remove = body.remove_instance or snap.get("remove_on_undo", False)
+            # Undo takes the helpers' shares back too; say the whole amount.
+            shares = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM chore_shares WHERE instance_id = ?",
+                                  (instance_id,)).fetchone()[0]
             undo.undo_completion(conn, instance_id, snap, remove_instance=remove)
         except ValueError as err:
             raise HTTPException(400, str(err)) from err
-        return {"undone": "completion", **what, "xp_removed": row["xp_awarded"], "removed": remove}
+        return {"undone": "completion", **what, "xp_removed": (row["xp_awarded"] or 0) + shares, "removed": remove}
     recent = conn.execute(
         "SELECT created_at > datetime('now', ?) FROM chore_instances WHERE id = ?",
         (f"-{undo.UNDO_MINUTES} minutes", instance_id),
