@@ -15,7 +15,6 @@ export default {
         },
         ember: { DEFAULT: '#ff8b3d', dark: '#c95a1c', ink: '#35130a' }, // the one main action
         candle: '#ffd27a', // what is selected, and what you earn
-        ice: '#8fd6fb',    // other people
         gill: '#f99ab8',
         late: '#ff9d80',
       },

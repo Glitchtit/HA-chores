@@ -265,6 +265,7 @@ class Person(BaseModel):
     avatar_url: str = ""
     tokens: int = 0  # v0.4.3: cosmetic-shop currency
     class_id: str = ""  # v0.4.4: skill specialization
+    pet_design: str = ""  # the person's colour in the UI; only filled in by the persons list
 
 
 class PersonStats(Person):

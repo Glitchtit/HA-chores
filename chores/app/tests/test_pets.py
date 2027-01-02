@@ -373,6 +373,8 @@ class TestPetDesign:
         )
         assert resp.status_code == 200
         assert resp.json()["pet_design"] == "blue_black"
+        # The persons list carries it: it is the person's colour in the UI.
+        assert client.get("/api/persons/").json()[0]["pet_design"] == "blue_black"
 
     def test_put_design_endpoint_422_bad_value(self, client, tmp_db):
         _seed_person(tmp_db, "person.alice", "Alice")
