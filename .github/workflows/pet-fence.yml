@@ -1,9 +1,11 @@
 name: Pet fence
 
-# pull_request_target: the fence comes from main, so a pull request can't change or
-# skip it. It never runs code from the pull request, only diffs its files.
+# pull_request, because GitHub blocks pull_request_target on public repositories by
+# default. This workflow file comes from the pull request, so a pull request could
+# change or skip the fence here; review has to catch that. The fence script itself is
+# checked out from the base commit, so a pull request can't weaken the script.
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: read
@@ -14,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
       - name: Fetch the pull request (not run, only diffed)
         run: git fetch -q origin "+refs/pull/${{ github.event.pull_request.number }}/head:pr-head"
