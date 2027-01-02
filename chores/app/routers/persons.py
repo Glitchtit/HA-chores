@@ -139,7 +139,11 @@ async def ack_pending_celebrations(request: Request, body: CelebrationAckBody):
 @router.get("/", response_model=list[Person])
 async def list_persons():
     conn = get_connection()
-    rows = conn.execute("SELECT * FROM persons ORDER BY xp_total DESC").fetchall()
+    rows = conn.execute(
+        """SELECT p.*, COALESCE(s.pet_design, '') AS pet_design
+           FROM persons p LEFT JOIN pet_states s ON s.person_id = p.entity_id
+           ORDER BY p.xp_total DESC"""
+    ).fetchall()
     return [dict(r) for r in rows]
 
 

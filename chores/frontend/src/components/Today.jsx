@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import * as api from '../api';
 import { dueText, formatDate, localISODate } from '../utils/date';
 import { errorMessage } from '../utils/errors';
-import { firstName, nameOf } from '../utils/people';
+import { colorOf, firstName, nameOf } from '../utils/people';
 import { pickPowerup } from '../utils/powerups';
 import Art from './Art';
 import BossScene, { useBoss } from './BossPanel';
@@ -237,7 +237,7 @@ export default function Today({ activePerson, persons, addToast, onSwitchPerson 
            leaving={leaving === ci.id} open={isOpen}
            onToggle={mine(ci) || tasks.length ? () => setOpened(o => ({ ...o, [ci.id]: !isOpen })) : undefined}
            action={!mine(ci)
-             ? <span className="w-24 shrink-0 truncate text-center font-semibold text-ice">{firstName(nameOf(persons, ci.assigned_to))}</span>
+             ? <span className="w-24 shrink-0 truncate text-center font-semibold" style={{ color: colorOf(persons, ci.assigned_to) }}>{firstName(nameOf(persons, ci.assigned_to))}</span>
              : claimFirst
                ? <button type="button" className="btn-quiet min-w-[96px] shrink-0" onClick={claim}>Claim</button>
                : <button type="button" className="btn-main min-w-[96px] shrink-0" onClick={done}>Done +{reward(ci.chore_xp_reward, ci.chore_difficulty)}</button>}>

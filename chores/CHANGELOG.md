@@ -1,3 +1,7 @@
+## 0.23.3
+
+- Everyone has the colour of their pet, orange or blue, in the calendar, the standings and everywhere else. Two people with the same pet get different shades of it
+
 ## 0.23.2
 
 - Hats sit lower on the sleeping blue mythic pet

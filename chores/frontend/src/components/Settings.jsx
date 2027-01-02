@@ -164,10 +164,11 @@ export default function Settings({ persons, activePerson, setActivePerson, addTo
     setPetData(prev => prev ? { ...prev, pet_design: design } : prev);
     try {
       await api.setPetDesign(activePerson, design);
+      onPersonsChange?.(); // a person has the colour of their pet
     } catch {
       addToast('Could not save the pet', 'error');
     }
-  }, [activePerson, addToast]);
+  }, [activePerson, addToast, onPersonsChange]);
 
   const handlePetNameChange = useCallback((val) => {
     setPetName(val);
