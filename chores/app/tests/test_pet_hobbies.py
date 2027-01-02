@@ -7,6 +7,8 @@ from tests.test_pets import _seed_person
 ALICE = "person.alice"
 PAINTING = {"name": "Painting", "emoji": "🎨", "place": "window",
             "moves": ["sit", "watch", "scratch"], "line": "I painted the rain."}
+SHELF_SONG = {"name": "Shelf song", "emoji": "🎶", "place": "shelf",
+              "moves": ["climb", "sing"], "line": "We sang by the jar."}
 
 
 def _hobby(**changes):
@@ -24,6 +26,10 @@ def _age(conn, hours, column="done_at"):
 
 def test_check_hobby_keeps_a_good_one():
     assert _hobby() == {**PAINTING, "id": "painting"}
+
+
+def test_check_hobby_keeps_a_hobby_on_the_shelf():
+    assert ph.check_hobby(SHELF_SONG, []) == {**SHELF_SONG, "id": "shelf_song"}
 
 
 def test_check_hobby_rejects():

@@ -23,6 +23,7 @@ const ACTION_MS = {
   sigh: 2400, rock: 1800, wobble: 900, yawn: 2200, sniff: 1600, scratch: 1000,
   spin: 1200, dance: 1800, sit: 4000, drink: 2600, warm: 7000, bask: 7000,
   watch: 5000, roll: 2000, turn: 800, flip: 1000, bow: 1600, jump: 900,
+  climb: 1600, sing: 2400,
 };
 const KEYFRAMES = { bask: 'warm' };
 
@@ -48,7 +49,7 @@ const ROUTINES = {
 // Some fidgets come with a little symbol over the head: [symbol, how often]
 const FIDGET_EMOTES = {
   hop: ['♪', 0.3], dance: ['♪', 1], look: ['❓', 0.15], yawn: ['🥱', 1],
-  sigh: ['☁️', 0.4], wobble: ['✨', 0.2], scratch: ['💦', 0.2],
+  sigh: ['☁️', 0.4], wobble: ['✨', 0.2], scratch: ['💦', 0.2], sing: ['♪', 1],
 };
 const DREAMS = ['🦐', '🪱', '✨', '💕'];
 // A pet that learned tricks (pet_world.py TRICKS) shows them off this often
@@ -64,6 +65,7 @@ const social = (pet) => pet.stage !== 'egg' && (pet.state === 'idle' || pet.stat
 const SILL = { left: 19, top: 52 };
 const LOFT = { left: 63, top: 22 };
 const BED = { left: 91, top: 90 };
+const SHELF = { left: 37, top: 41 }; // the top of the bookcase, by the bubble jar
 
 export const PET_SPOTS = [
   { left: 16, top: 91 }, // on the rug
@@ -120,6 +122,8 @@ export function landmarks({ season, isDay, isRaining, theme }) {
     { key: 'bed',    ...BED, facesLeft: true,  then: [{ action: 'nap' }] },
     { key: 'window', ...SILL, facesLeft: true,  then: [{ action: 'watch', emote: outside }] },
     { key: 'rug',    left: 16, top: 91, facesLeft: false, then: [{ action: 'roll' }, { action: 'sit', emote: '😌' }] },
+    // the shelf the bubble jar stands on; the pets climb up to sit by it
+    { key: 'shelf',  ...SHELF, facesLeft: false, then: [{ action: 'climb' }, { action: 'sit', emote: '🫧' }] },
     // the cabin's fire is out in summer
     (room || season !== 'summer')
       && { key: 'fire', left: 81, top: 68, facesLeft: false, then: [{ action: 'warm', emote: '🔥' }] },
@@ -137,10 +141,11 @@ export function floorPlace({ left, top }) {
   return { left: x, top: clamp(top, wall, x > 68 ? 88 : 93) };
 }
 
-/* Where a pet sent to a point stands: on the floor, the windowsill, the bed or
- * up in the loft. */
+/* Where a pet sent to a point stands: on the floor, the windowsill, the bed, the
+ * bookcase or up in the loft. */
 export function standingPlace({ left, top }) {
   if (top < 32 && left > 45 && left < 80) return { left: clamp(left, 56, 70), top: LOFT.top };
+  if (top >= 33 && top < 46 && left >= 35 && left < 49) return { ...SHELF };
   if (top < 58 && left > 10 && left < 32) return { ...SILL };
   if (left > 82 && top >= 80) return { ...BED };
   return floorPlace({ left, top });
@@ -151,12 +156,13 @@ const NEXT_TO = {
   loft: [{ left: 62, top: 68 }, { left: 50, top: 70 }],
   sill: [{ left: 32, top: 78 }, { left: 26, top: 84 }],
   bed: [{ left: 78, top: 82 }, { left: 70, top: 78 }],
+  shelf: [{ left: 30, top: 73 }, { left: 43, top: 75 }],
 };
 
 /* Next to something: on `side` of it (-1 is left), else on the other side, else
  * near it, and not where one of `others` stands. */
 function beside(there, side, others = []) {
-  const perch = there.top < 32 ? 'loft' : there.top < 58 ? 'sill' : there.left > 82 && there.top >= 80 ? 'bed' : null;
+  const perch = there.top < 32 ? 'loft' : there.left === SHELF.left && there.top === SHELF.top ? 'shelf' : there.top < 58 ? 'sill' : there.left > 82 && there.top >= 80 ? 'bed' : null;
   const spots = [side, -side].map(s => ({ left: there.left + s * 12, top: there.top })).filter((at) => {
     const stand = standingPlace(at);
     return stand.left === at.left && stand.top === at.top;

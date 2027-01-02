@@ -287,6 +287,20 @@
   50%     { transform: translateY(-35%) scale(0.92, 1.1); }
   80%     { transform: translateY(0) scale(1.1, 0.9); }
 }
+/* Clinging onto the warm shelf: small pulls upward, with a lean into it */
+@keyframes pet-climb {
+  0%,100% { transform: translateY(0) rotate(0); }
+  20%     { transform: translateY(-5%) rotate(calc(var(--head) * 7deg)); }
+  40%     { transform: translateY(-9%) rotate(calc(var(--head) * 4deg)); }
+  60%     { transform: translateY(-14%) rotate(calc(var(--head) * 6deg)); }
+  80%     { transform: translateY(-18%) rotate(calc(var(--head) * 3deg)); }
+}
+@keyframes pet-sing {
+  0%,100% { transform: rotate(0) scale(1, 1); }
+  25%     { transform: rotate(-5deg) scale(1.03, 0.97); }
+  50%     { transform: rotate(0) scale(0.97, 1.03); }
+  75%     { transform: rotate(5deg) scale(1.03, 0.97); }
+}
 @keyframes pet-emote {
   0%   { transform: translate(-50%, 20%) scale(0.3); opacity: 0; }
   12%  { transform: translate(-50%, -10%) scale(1.2); opacity: 1; }

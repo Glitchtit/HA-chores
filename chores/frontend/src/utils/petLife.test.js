@@ -160,13 +160,13 @@ test('every action has its keyframes', () => {
 const CABIN = landmarks({ season: 'winter', isDay: true, isRaining: false });
 
 test('the cabin has its places, the fire is out in summer, and the sun only shines by day', () => {
-  assert.deepEqual(CABIN.map(p => p.key), ['bowl', 'bed', 'window', 'rug', 'fire', 'sun']);
-  assert.deepEqual(landmarks({ season: 'summer', isDay: false, isRaining: false }).map(p => p.key), ['bowl', 'bed', 'window', 'rug']);
+  assert.deepEqual(CABIN.map(p => p.key), ['bowl', 'bed', 'window', 'rug', 'shelf', 'fire', 'sun']);
+  assert.deepEqual(landmarks({ season: 'summer', isDay: false, isRaining: false }).map(p => p.key), ['bowl', 'bed', 'window', 'rug', 'shelf']);
   assert.equal(landmarks({ season: 'summer', isDay: true, isRaining: true }).find(p => p.key === 'window').then[0].emote, '🌧️');
   // the unlockable rooms have the same furniture, with their own view
   const space = landmarks({ season: 'summer', isDay: false, isRaining: true, theme: 'bg_space' });
   assert.deepEqual(space.map(p => p.key), CABIN.map(p => p.key));
-  assert.deepEqual([space[2].then[0].emote, space[5].then[0].emote], ['🪐', '✨']);
+  assert.deepEqual([space[2].then[0].emote, space[6].then[0].emote], ['🪐', '✨']);
 });
 
 test('every pet has its own, lasting ways', () => {
@@ -274,10 +274,11 @@ test('a hop lifts the shadow with it', () => {
   assert.equal(shadowAnimation({ action: 'look' }), null);
 });
 
-test('a pet called to a wall stands on the floor below it, or in the loft or on the sill', () => {
+test('a pet called to a wall stands on the floor below it, or in the loft, on the sill or on the bookcase', () => {
   assert.deepEqual(standingPlace({ left: 50, top: 40 }), { left: 50, top: 61 });
   assert.deepEqual(standingPlace({ left: 60, top: 15 }), { left: 60, top: 22 });
   assert.deepEqual(standingPlace({ left: 22, top: 45 }), { left: 19, top: 52 });
+  assert.deepEqual(standingPlace({ left: 44, top: 38 }), { left: 37, top: 41 }); // up on the bookcase
   assert.deepEqual(standingPlace({ left: 99, top: 99 }), { left: 91, top: 90 }); // the bed
   assert.ok(standingPlace({ left: 12, top: 62 }).top > 85); // the left wall comes down to the front
 });
@@ -351,6 +352,7 @@ test('two pets who just talked get together, once', () => {
 const VOCABULARY = JSON.parse(readFileSync(new URL('../../../app/pet_vocabulary.json', import.meta.url)));
 const PAINTING = { id: 'painting', name: 'Painting', emoji: '🎨', place: 'window', moves: ['sit', 'watch', 'scratch'], line: 'I painted the rain.', strength: 90 };
 const SINGING = { id: 'singing', name: 'Singing', emoji: '🎵', place: 'anywhere', moves: ['tilt', 'wiggle'], line: 'La la.', strength: 10 };
+const SHELF_SONG = { id: 'shelf_song', name: 'Shelf song', emoji: '🎶', place: 'shelf', moves: ['climb', 'sing'], line: 'We sang by the jar.', strength: 90 };
 const ROOM = landmarks({ season: 'winter', isDay: true, isRaining: false });
 
 test('every vocabulary move can be played', () => {
@@ -381,6 +383,20 @@ test('a pet does its hobbies, stronger ones more', () => {
   });
   assert.deepEqual([...dids].sort(), ['painting', 'singing']);
   assert.ok(seen.painting >= 3 * seen.singing, JSON.stringify(seen));
+});
+
+test('a pet climbs onto the shelf and sings by the jar', () => {
+  let songs = 0;
+  live([{ ...pet('a', 'happy'), hobbies: [SHELF_SONG] }], { minutes: 240, places: ROOM }, (life, before) => {
+    const me = life.a;
+    if (me.did && me.did !== before.a?.did) {
+      songs += 1;
+      assert.equal(me.action, 'sing'); // the last move
+      assert.equal(me.at?.key, 'shelf');
+      assert.equal(me.did.line, 'We sang by the jar.');
+    }
+  });
+  assert.ok(songs > 0, `${songs}`);
 });
 
 test('a hobby whose place is not in the room is done on the spot', () => {
