@@ -24,7 +24,7 @@ def validate_recurrence(value):
       None or ""              → one-off, returned as is
       "daily"                 → every day
       "weekly:mon,thu"        → listed weekdays (mon..sun, at least one)
-      "biweekly:even"|"odd"   → Fridays of even/odd ISO weeks
+      "biweekly:even"|"odd"   → every other Friday, alternating
       "monthly:1,15"          → listed days of month (1..31, at least one)
       "every:N"               → every N days, N >= 1
 

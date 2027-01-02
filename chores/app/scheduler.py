@@ -17,8 +17,8 @@ def parse_recurrence(recurrence: str) -> dict:
       'daily'              → every day
       'weekly:mon,thu'     → every Monday and Thursday
       'monthly:1,15'       → 1st and 15th of each month
-      'biweekly:even'      → every even ISO week number, on Friday
-      'biweekly:odd'       → every odd ISO week number, on Friday
+      'biweekly:even'      → every other Friday (the one of 8 Jan 2027)
+      'biweekly:odd'       → every other Friday (the one of 1 Jan 2027)
       'every:3'            → every 3 days
     """
     if not recurrence:
@@ -52,6 +52,10 @@ DAY_MAP = {
 }
 
 
+# Monday of ISO week 1 of 2024; biweekly parity counts weeks from here.
+BIWEEKLY_EPOCH = date(2024, 1, 1)
+
+
 def should_schedule_on(recurrence: str, target_date: date, anchor: date | None = None) -> bool:
     """Check if a chore should have an instance on the given date."""
     spec = parse_recurrence(recurrence)
@@ -69,11 +73,16 @@ def should_schedule_on(recurrence: str, target_date: date, anchor: date | None =
     elif rtype == "biweekly":
         if target_date.weekday() != 4:  # must be Friday
             return False
-        iso_week = target_date.isocalendar()[1]
+        # Count whole weeks from a fixed Monday, not the ISO week number: a
+        # year with 53 ISO weeks (2026, 2032) goes from odd week 53 to odd
+        # week 1, which would put "odd" one week apart and "even" three.
+        # Week 0 is ISO week 1 of 2024, so this matches ISO parity through
+        # week 53 of 2026 and stays fortnightly after it.
+        weeks = (target_date - BIWEEKLY_EPOCH).days // 7
         if spec["parity"] == "even":
-            return iso_week % 2 == 0
+            return weeks % 2 == 1
         else:
-            return iso_week % 2 == 1
+            return weeks % 2 == 0
     elif rtype == "every":
         if anchor is None:
             return True
@@ -158,6 +167,24 @@ def generate_instances(days_ahead: int = 7) -> int:
                     anchor = dt.astimezone().date()
                 except ValueError:
                     anchor = None
+
+            if parse_recurrence(chore["recurrence"])["type"] == "biweekly":
+                # Instances created ahead under the old ISO-week rule (0.21.3
+                # and before) can sit on the wrong Friday after a 53-week
+                # year: drop untouched ones (pending, nothing ticked) the rule
+                # no longer covers.
+                stale = [
+                    r["id"] for r in conn.execute(
+                        """SELECT id, due_date, subtasks_done FROM chore_instances
+                           WHERE chore_id = ? AND status = 'pending' AND due_date >= ?""",
+                        (chore["id"], today.isoformat()),
+                    ).fetchall()
+                    if not json.loads(r["subtasks_done"] or "{}")
+                    and not should_schedule_on(chore["recurrence"], date.fromisoformat(r["due_date"]))
+                ]
+                conn.executemany(
+                    "DELETE FROM chore_instances WHERE id = ?", [(i,) for i in stale]
+                )
 
             for day_offset in range(days_ahead):
                 target = today + timedelta(days=day_offset)
